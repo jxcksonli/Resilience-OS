@@ -281,7 +281,7 @@ function renderBrief(sig) {
   const worst = [...STATES].sort((a, b) => sig[a].score - sig[b].score).slice(0, 2);
   const warn = DATA.incidents.filter((i) => i.severity !== 'info' && i.severity !== 'advice').length;
   $('#brief').innerHTML =
-    `<p><b>${fmt(DATA.incidents.length)} incidents</b> across connected NSW/VIC feeds, ${warn} at warning level or above, with <b>${fmt(DATA.hotspots.total24h)} satellite hotspot detections</b> nationally in 24h.</p>`
+    `<p><b>${fmt(DATA.incidents.length)} incidents</b> across connected state feeds, ${warn} at warning level or above, with <b>${fmt(DATA.hotspots.total24h)} satellite hotspot detections</b> nationally in 24h.</p>`
     + `<p>Lowest resilience scores: ${worst.map((s) => `<b>${s} ${Math.round(sig[s].score)}</b>`).join(', ')}. `
     + `${DATA.quakes.length} earthquakes (30d) in the Australia region${DATA.quakes[0] ? `, latest ${esc(DATA.quakes[0].title)}` : ''}.</p>`
     + `<p class="muted small">Rule-generated from the live snapshot at ${new Date(DATA.generatedAt).toLocaleTimeString('en-AU')}. QLD/WA/SA/TAS/NT/ACT incident feeds are not connected — absence here is a data gap, not an all-clear.</p>`;
