@@ -98,12 +98,17 @@ function stateSignals() {
 /* ---------- map ---------- */
 function initMap() {
   map = L.map('map', { zoomControl: true, attributionControl: true }).setView([-27.5, 134], 4);
-  const tiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO', maxZoom: 12,
+  // Keyless dark basemap (Esri World Dark Gray Canvas + reference labels).
+  const tiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri — Esri, DeLorme, NAVTEQ', maxZoom: 12,
+  });
+  const labels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 12,
   });
   let tileErrors = 0;
-  tiles.on('tileerror', () => { if (++tileErrors > 6) { map.removeLayer(tiles); $('#map-foot').textContent += ' · Basemap tiles unavailable — bundled boundary outline shown.'; } });
+  tiles.on('tileerror', () => { if (++tileErrors > 6) { map.removeLayer(tiles); map.removeLayer(labels); $('#map-foot').textContent += ' · Basemap tiles unavailable — bundled boundary outline shown.'; } });
   tiles.addTo(map);
+  labels.addTo(map);
   // Bundled state-boundary outline: renders immediately and as fallback.
   fetch('assets/aus-states.json').then((r) => r.json()).then((gj) => {
     L.geoJSON(gj, { style: { color: '#31435c', weight: 1, fillColor: '#101826', fillOpacity: 0.35 } }).addTo(map);
