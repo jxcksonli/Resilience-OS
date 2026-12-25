@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resilience OS — Australia, live</title>
+<meta name="description" content="A live map of Australia's hazards, links and cascading risk.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>RESILIENCE OS</h1>
+    <span class="sub">Australia only · live intelligence surface</span>
+    <span class="badge">UNOFFICIAL DEMO</span>
+  </div>
+  <div class="head-right">
+    <div id="clock">—</div>
+    <div id="risk-pill" class="risk">NATIONAL RISK —</div>
+  </div>
+</header>
+<div id="ticker" aria-label="Live ticker"><span>Loading live feeds…</span></div>
+
+<section id="kpis"></section>
+
+<main>
+  <section class="panel centre">
+    <div class="panel-head">
+      <h2>God-view · entity graph on map</h2>
+      <div class="view-toggle" role="tablist">
+        <button data-view="graph">Graph</button>
+        <button data-view="map">Map</button>
+        <button data-view="hybrid" class="active">Hybrid</button>
+      </div>
+      <button id="reset-view" class="ghost">Reset view</button>
+    </div>
+    <div id="layers"></div>
+    <div id="map-wrap">
+      <div id="map"></div>
+      <svg id="graph-svg" hidden></svg>
+      <div id="legend"></div>
+    </div>
+    <div class="panel-foot" id="map-foot">Sources: NSW RFS · VicEmergency · DEA Hotspots · USGS · Open-Meteo</div>
+  </section>
+
+  <aside class="col">
+    <section class="panel"><div class="panel-head"><h2>Resilience index</h2><span class="src">fused signals</span></div><div id="index"></div></section>
+    <section class="panel"><div class="panel-head"><h2>Correlation alerts</h2><span class="src">evidence-linked</span></div><div id="alerts"></div></section>
+    <section class="panel"><div class="panel-head"><h2>Situation brief</h2><span class="src" id="brief-src">auto-generated</span></div><div id="brief"></div></section>
+  </aside>
+
+  <section class="panel feed-panel">
+    <div class="panel-head"><h2>Live feed</h2>
+      <div class="tabs"><button data-tab="incidents" class="active">Incidents</button><button data-tab="fires">Fires</button><button data-tab="news">News</button></div>
+    </div>
+    <input id="search" type="search" placeholder="Command search — place, incident, port, hospital…">
+    <div id="feed"></div>
+  </section>
+
+  <section class="panel"><div class="panel-head"><h2>Signals by state</h2><span class="src">incidents + hotspots</span></div><canvas id="chart" height="180"></canvas></section>
+  <section class="panel"><div class="panel-head"><h2>Feed health</h2><span class="src" id="health-src">—</span></div><div id="health"></div></section>
+  <section class="panel"><div class="panel-head"><h2>Cascade / what-if</h2><span class="src">dependency graph</span></div><div id="cascade"></div></section>
+  <section class="panel"><div class="panel-head"><h2>Logistics</h2><span class="src">nearest relief nodes</span></div><div id="logistics"></div></section>
+  <section class="panel"><div class="panel-head"><h2>Search &amp; rescue</h2><span class="src">weather window</span></div><div id="sar"></div></section>
+  <section class="panel"><div class="panel-head"><h2>Narrative radar</h2><span class="src">ABC aggregate topics</span></div><div id="narrative"></div></section>
+</main>
+
+<footer>
+  Public data only. Unofficial demo — not an official warning source. In an emergency call 000 and follow official state channels.
+  <span id="updated"></span>
+</footer>
+
+<div id="dossier" hidden>
+  <button id="dossier-close" aria-label="Close">×</button>
+  <div id="dossier-body"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

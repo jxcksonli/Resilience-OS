@@ -1,0 +1,428 @@
+'use strict';
+/* Resilience OS — frontend. Live data from /api/data (serverless aggregator).
+   Everything shown is derived from that snapshot; failed feeds stay empty
+   and are labelled in Feed Health. */
+
+const ENTITIES = [
+  // name, type, state, lat, lon
+  ['Sydney', 'city', 'NSW', -33.87, 151.21], ['Melbourne', 'city', 'VIC', -37.81, 144.96],
+  ['Brisbane', 'city', 'QLD', -27.47, 153.03], ['Perth', 'city', 'WA', -31.95, 115.86],
+  ['Adelaide', 'city', 'SA', -34.93, 138.6], ['Hobart', 'city', 'TAS', -42.88, 147.33],
+  ['Darwin', 'city', 'NT', -12.46, 130.84], ['Canberra', 'city', 'ACT', -35.28, 149.13],
+  ['Newcastle', 'city', 'NSW', -32.93, 151.77], ['Cairns', 'city', 'QLD', -16.92, 145.77],
+  ['Townsville', 'city', 'QLD', -19.26, 146.77], ['Alice Springs', 'city', 'NT', -23.8, 133.87],
+  ['Broome', 'city', 'WA', -17.96, 122.24], ['Launceston', 'city', 'TAS', -41.44, 147.14],
+  ['Port of Melbourne', 'port', 'VIC', -37.84, 144.92], ['Port Botany', 'port', 'NSW', -33.97, 151.22],
+  ['Port of Brisbane', 'port', 'QLD', -27.38, 153.17], ['Fremantle Port', 'port', 'WA', -32.05, 115.75],
+  ['Port Hedland', 'port', 'WA', -20.31, 118.58], ['Port of Adelaide', 'port', 'SA', -34.77, 138.5],
+  ['Port of Darwin', 'port', 'NT', -12.47, 130.82], ['Port of Hobart', 'port', 'TAS', -42.88, 147.34],
+  ['Sydney Airport', 'airport', 'NSW', -33.95, 151.18], ['Melbourne Airport', 'airport', 'VIC', -37.67, 144.84],
+  ['Brisbane Airport', 'airport', 'QLD', -27.38, 153.12], ['Perth Airport', 'airport', 'WA', -31.94, 115.97],
+  ['Adelaide Airport', 'airport', 'SA', -34.94, 138.53], ['Darwin Airport', 'airport', 'NT', -12.41, 130.88],
+  ['Cairns Airport', 'airport', 'QLD', -16.89, 145.75], ['Hobart Airport', 'airport', 'TAS', -42.84, 147.51],
+  ['Royal Prince Alfred Hospital', 'hospital', 'NSW', -33.89, 151.18],
+  ['Royal Melbourne Hospital', 'hospital', 'VIC', -37.8, 144.96],
+  ['Royal Brisbane Hospital', 'hospital', 'QLD', -27.45, 153.03],
+  ['Fiona Stanley Hospital', 'hospital', 'WA', -32.06, 115.84],
+  ['Royal Adelaide Hospital', 'hospital', 'SA', -34.92, 138.59],
+  ['Royal Hobart Hospital', 'hospital', 'TAS', -42.88, 147.33],
+  ['Royal Darwin Hospital', 'hospital', 'NT', -12.42, 130.88],
+  ['Canberra Hospital', 'hospital', 'ACT', -35.35, 149.1],
+  ['NSW RFS HQ', 'agency', 'NSW', -33.74, 150.99], ['EMV Victoria', 'agency', 'VIC', -37.81, 144.97],
+  ['Geoscience Australia', 'agency', 'ACT', -35.34, 149.16], ['Bureau of Meteorology', 'agency', 'VIC', -37.82, 144.95],
+].map(([name, type, state, lat, lon]) => ({ name, type, state, lat, lon }));
+
+const LINK_PAIRS = [
+  ['Sydney', 'Melbourne'], ['Sydney', 'Brisbane'], ['Sydney', 'Canberra'], ['Melbourne', 'Adelaide'],
+  ['Adelaide', 'Perth'], ['Brisbane', 'Townsville'], ['Townsville', 'Cairns'], ['Perth', 'Broome'],
+  ['Darwin', 'Alice Springs'], ['Alice Springs', 'Adelaide'], ['Melbourne', 'Hobart'], ['Hobart', 'Launceston'],
+  ['Sydney', 'Newcastle'], ['Sydney', 'Port Botany'], ['Sydney', 'Sydney Airport'],
+  ['Melbourne', 'Port of Melbourne'], ['Melbourne', 'Melbourne Airport'], ['Brisbane', 'Port of Brisbane'],
+  ['Brisbane', 'Brisbane Airport'], ['Perth', 'Fremantle Port'], ['Perth', 'Perth Airport'],
+  ['Perth', 'Port Hedland'], ['Adelaide', 'Port of Adelaide'], ['Darwin', 'Port of Darwin'],
+  ['Sydney', 'Royal Prince Alfred Hospital'], ['Melbourne', 'Royal Melbourne Hospital'],
+  ['Brisbane', 'Royal Brisbane Hospital'], ['Perth', 'Fiona Stanley Hospital'],
+  ['Adelaide', 'Royal Adelaide Hospital'], ['Canberra', 'Geoscience Australia'],
+  ['Melbourne', 'Bureau of Meteorology'], ['Sydney', 'NSW RFS HQ'], ['Melbourne', 'EMV Victoria'],
+  ['Canberra', 'Canberra Hospital'], ['Darwin', 'Royal Darwin Hospital'], ['Hobart', 'Port of Hobart'],
+];
+
+const TYPE_COLOR = { city: '#e6edf3', port: '#58a6ff', airport: '#39c5cf', hospital: '#3fb950', agency: '#bc8cff' };
+const SEV_COLOR = { emergency: '#f85149', warning: '#d29922', advice: '#58a6ff', info: '#8b98a9' };
+const STATES = ['NSW', 'VIC', 'QLD', 'WA', 'SA', 'TAS', 'NT', 'ACT'];
+
+let DATA = null;
+let view = 'hybrid';
+const layerOn = { incidents: true, hotspots: true, quakes: true, entities: true, links: true, weather: false };
+let map, layerGroups = {};
+let feedTab = 'incidents';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString('en-AU'));
+function ago(iso) {
+  const t = Date.parse(iso); if (isNaN(t)) return '';
+  const m = Math.round((Date.now() - t) / 6e4);
+  if (m < 60) return `${m}m ago`; if (m < 1440) return `${Math.round(m / 60)}h ago`;
+  return `${Math.round(m / 1440)}d ago`;
+}
+function distKm(a, b) {
+  const R = 6371, dLat = (b.lat - a.lat) * Math.PI / 180, dLon = (b.lon - a.lon) * Math.PI / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const byName = Object.fromEntries(ENTITIES.map((e) => [e.name, e]));
+function neighbours(name) {
+  const out = [];
+  for (const [a, b] of LINK_PAIRS) { if (a === name) out.push(b); if (b === name) out.push(a); }
+  return out;
+}
+
+/* ---------- scoring ---------- */
+function stateSignals() {
+  const sig = Object.fromEntries(STATES.map((s) => [s, { incidents: 0, emergency: 0, hotspots: 0, heat: 0, wind: 0, aqi: 0 }]));
+  for (const i of DATA.incidents) if (sig[i.state]) { sig[i.state].incidents++; if (i.severity === 'emergency' || i.severity === 'warning') sig[i.state].emergency++; }
+  for (const h of DATA.hotspots.points) if (sig[h.state]) sig[h.state].hotspots++;
+  for (const w of DATA.weather) {
+    const s = sig[w.state]; if (!s) continue;
+    if (w.tempC >= 38) s.heat++; if (w.gustKmh >= 70) s.wind++; if (w.aqi >= 100) s.aqi++;
+  }
+  for (const s of STATES) {
+    const x = sig[s];
+    x.score = Math.max(5, Math.min(98, 100 - Math.min(45, x.incidents * 0.35) - x.emergency * 4
+      - Math.min(25, x.hotspots * 0.12) - x.heat * 3 - x.wind * 3 - x.aqi * 4));
+  }
+  return sig;
+}
+
+/* ---------- map ---------- */
+function initMap() {
+  map = L.map('map', { zoomControl: true, attributionControl: true }).setView([-27.5, 134], 4);
+  const tiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO', maxZoom: 12,
+  });
+  let tileErrors = 0;
+  tiles.on('tileerror', () => { if (++tileErrors > 6) { map.removeLayer(tiles); $('#map-foot').textContent += ' · Basemap tiles unavailable — bundled boundary outline shown.'; } });
+  tiles.addTo(map);
+  // Bundled state-boundary outline: renders immediately and as fallback.
+  fetch('assets/aus-states.json').then((r) => r.json()).then((gj) => {
+    L.geoJSON(gj, { style: { color: '#31435c', weight: 1, fillColor: '#101826', fillOpacity: 0.35 } }).addTo(map);
+    drawLayers();
+  }).catch(() => drawLayers());
+  for (const k of Object.keys(layerOn)) layerGroups[k] = L.layerGroup().addTo(map);
+}
+
+function drawLayers() {
+  if (!map || !DATA) return;
+  for (const g of Object.values(layerGroups)) g.clearLayers();
+  const showEntities = view !== 'map' && layerOn.entities;
+  const showLinks = view === 'hybrid' && layerOn.links;
+
+  if (showLinks) for (const [a, b] of LINK_PAIRS) {
+    L.polyline([[byName[a].lat, byName[a].lon], [byName[b].lat, byName[b].lon]],
+      { color: '#3d5a80', weight: 1, opacity: 0.55 }).addTo(layerGroups.links);
+  }
+  if (layerOn.hotspots) for (const h of DATA.hotspots.points) {
+    L.circleMarker([h.lat, h.lon], { radius: Math.min(7, 2 + Math.log10((h.power || 1) + 1) * 2),
+      color: '#f0883e', weight: 0, fillColor: '#f0883e', fillOpacity: 0.55 })
+      .on('click', () => showHotspot(h)).addTo(layerGroups.hotspots);
+  }
+  if (layerOn.incidents) for (const i of DATA.incidents) {
+    L.circleMarker([i.lat, i.lon], { radius: i.severity === 'emergency' ? 7 : 5,
+      color: SEV_COLOR[i.severity], weight: 1.5, fillColor: SEV_COLOR[i.severity], fillOpacity: 0.75 })
+      .on('click', () => showIncident(i)).addTo(layerGroups.incidents);
+  }
+  if (layerOn.quakes) for (const q of DATA.quakes) {
+    L.circleMarker([q.lat, q.lon], { radius: 3 + (q.mag || 0), color: '#bc8cff', weight: 1.5, fillOpacity: 0.25 })
+      .on('click', () => showQuake(q)).addTo(layerGroups.quakes);
+  }
+  if (layerOn.weather) for (const w of DATA.weather) {
+    L.circleMarker([w.lat, w.lon], { radius: 5, color: w.tempC >= 38 ? '#f85149' : '#39c5cf', weight: 1.5, fillOpacity: 0.5 })
+      .on('click', () => showWeather(w)).addTo(layerGroups.weather);
+  }
+  if (showEntities) for (const e of ENTITIES) {
+    L.circleMarker([e.lat, e.lon], { radius: e.type === 'city' ? 5 : 4,
+      color: TYPE_COLOR[e.type], weight: 1.5, fillColor: '#0d1117', fillOpacity: 0.9 })
+      .bindTooltip(e.name, { direction: 'top', opacity: 0.9 })
+      .on('click', () => showEntity(e)).addTo(layerGroups.entities);
+  }
+  $('#graph-svg').hidden = view !== 'graph';
+  $('#map').style.visibility = view === 'graph' ? 'hidden' : 'visible';
+  if (view === 'graph') drawGraph();
+  renderLayerBar(); renderLegend();
+}
+
+function drawGraph() {
+  const svg = $('#graph-svg');
+  const W = svg.clientWidth || 900, H = svg.clientHeight || 560;
+  const X = (lon) => (lon - 112) / (154 - 112) * (W - 60) + 30;
+  const Y = (lat) => (-10 - lat) / (-10 + 44) * (H - 60) + 30;
+  let s = '';
+  for (const [a, b] of LINK_PAIRS) s += `<line x1="${X(byName[a].lon)}" y1="${Y(byName[a].lat)}" x2="${X(byName[b].lon)}" y2="${Y(byName[b].lat)}" stroke="#3d5a80" opacity=".6"/>`;
+  if (layerOn.incidents) for (const i of DATA.incidents.slice(0, 200))
+    s += `<circle cx="${X(i.lon)}" cy="${Y(i.lat)}" r="3" fill="${SEV_COLOR[i.severity]}" opacity=".8"/>`;
+  for (const e of ENTITIES) {
+    s += `<g class="gnode" data-name="${esc(e.name)}" style="cursor:pointer"><circle cx="${X(e.lon)}" cy="${Y(e.lat)}" r="${e.type === 'city' ? 6 : 4.5}" fill="#0d1117" stroke="${TYPE_COLOR[e.type]}" stroke-width="1.6"/>`
+      + (e.type === 'city' ? `<text x="${X(e.lon) + 8}" y="${Y(e.lat) + 3}" fill="#c9d4e0" font-size="11">${esc(e.name)}</text>` : '') + '</g>';
+  }
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = s;
+  svg.querySelectorAll('.gnode').forEach((g) => g.addEventListener('click', () => showEntity(byName[g.dataset.name])));
+}
+
+function renderLayerBar() {
+  const counts = { incidents: DATA.incidents.length, hotspots: DATA.hotspots.total24h,
+    quakes: DATA.quakes.length, entities: ENTITIES.length, links: LINK_PAIRS.length, weather: DATA.weather.length };
+  $('#layers').innerHTML = Object.keys(layerOn).map((k) =>
+    `<button class="layer ${layerOn[k] ? '' : 'off'}" data-layer="${k}">${k} <span class="n">${fmt(counts[k])}</span></button>`).join('');
+  document.querySelectorAll('[data-layer]').forEach((b) => b.addEventListener('click', () => {
+    layerOn[b.dataset.layer] = !layerOn[b.dataset.layer]; drawLayers();
+  }));
+}
+function renderLegend() {
+  $('#legend').innerHTML =
+    `<span><i class="dot" style="background:#f85149"></i>emergency</span>`
+    + `<span><i class="dot" style="background:#d29922"></i>warning</span>`
+    + `<span><i class="dot" style="background:#f0883e"></i>hotspot</span>`
+    + `<span><i class="dot" style="background:#bc8cff"></i>quake</span>`
+    + Object.entries(TYPE_COLOR).map(([t, c]) => `<span><i class="dot" style="background:${c}"></i>${t}</span>`).join('');
+}
+
+/* ---------- dossier ---------- */
+function dossier(html) { $('#dossier-body').innerHTML = html; $('#dossier').hidden = false; }
+function kv(k, v) { return `<div class="kv"><span class="muted">${esc(k)}</span><span>${esc(v ?? '—')}</span></div>`; }
+function showEntity(e) {
+  const near = DATA.incidents.map((i) => ({ i, d: distKm(e, i) })).filter((x) => x.d < 300).sort((a, b) => a.d - b.d).slice(0, 6);
+  const wx = DATA.weather.find((w) => w.name === e.name);
+  dossier(`<h3>${esc(e.name)}</h3><div class="muted">${esc(e.type)} · ${esc(e.state)}</div>`
+    + kv('Coordinates', `${e.lat.toFixed(2)}, ${e.lon.toFixed(2)}`)
+    + kv('Linked nodes', neighbours(e.name).join(', ') || '—')
+    + (wx ? kv('Weather now', `${wx.tempC}°C · wind ${wx.windKmh} km/h · AQI ${wx.aqi ?? '—'}`) : '')
+    + `<h4>Incidents within 300 km (${near.length})</h4>`
+    + (near.map(({ i, d }) => `<div class="row"><span>${esc(i.title)}</span><span class="muted">${Math.round(d)} km</span></div>`).join('') || '<p class="muted">None in current feeds.</p>'));
+}
+function showIncident(i) {
+  dossier(`<h3>${esc(i.title)}</h3><div class="muted">${esc(i.source)} · ${esc(i.state)}</div>`
+    + kv('Category', i.category) + kv('Alert level', i.alert) + kv('Size', i.sizeHa ? `${fmt(i.sizeHa)} ha` : '—')
+    + kv('Updated', i.updated) + `<p class="small">${esc(i.detail)}</p>`
+    + (i.url ? `<p><a href="${esc(i.url)}" target="_blank" rel="noopener">Official source ↗</a></p>` : ''));
+}
+function showHotspot(h) {
+  dossier(`<h3>Satellite hotspot</h3><div class="muted">DEA Hotspots · ${esc(h.state)}</div>`
+    + kv('Fire power', h.power) + kv('Confidence', h.confidence) + kv('Satellite', h.satellite)
+    + kv('Detected', h.time) + '<p class="small muted">A hotspot is a heat detection, not a confirmed fire.</p>');
+}
+function showQuake(q) {
+  dossier(`<h3>${esc(q.title)}</h3><div class="muted">USGS</div>`
+    + kv('Magnitude', q.mag) + kv('Depth', `${q.depthKm} km`) + kv('Time', q.time)
+    + kv('Tsunami flag', q.tsunami ? 'yes' : 'no')
+    + `<p><a href="${esc(q.url)}" target="_blank" rel="noopener">USGS event page ↗</a></p>`);
+}
+function showWeather(w) {
+  dossier(`<h3>${esc(w.name)}</h3><div class="muted">Open-Meteo · ${esc(w.state)}</div>`
+    + kv('Temperature', `${w.tempC}°C`) + kv('Humidity', `${w.humidity}%`)
+    + kv('Wind / gusts', `${w.windKmh} / ${w.gustKmh} km/h`) + kv('Precipitation', `${w.precipMm} mm`)
+    + kv('US AQI / PM2.5', `${w.aqi ?? '—'} / ${w.pm25 ?? '—'}`));
+}
+
+/* ---------- panels ---------- */
+function renderKpis(sig) {
+  const emerg = DATA.incidents.filter((i) => i.severity === 'emergency' || i.severity === 'warning').length;
+  const hottest = [...DATA.weather].sort((a, b) => b.tempC - a.tempC)[0];
+  const national = Math.round(STATES.reduce((a, s) => a + sig[s].score, 0) / STATES.length);
+  const risk = national < 55 ? ['HIGH', 'high'] : national < 75 ? ['ELEVATED', 'elevated'] : ['GUARDED', 'guarded'];
+  const pill = $('#risk-pill'); pill.textContent = `NATIONAL RISK ${risk[0]} · INDEX ${national}`; pill.className = `risk ${risk[1]}`;
+  const kpis = [
+    [fmt(DATA.incidents.length), 'active incidents'], [fmt(emerg), 'warning+ alerts'],
+    [fmt(DATA.hotspots.total24h), 'hotspots 24h'], [fmt(DATA.quakes.length), 'quakes 30d'],
+    [hottest ? `${hottest.tempC}°C` : '—', hottest ? `hottest · ${hottest.name}` : 'hottest'],
+    [fmt(DATA.news.length), 'news items'], [national, 'resilience index'],
+    [`${DATA.health.filter((h) => h.status === 'live').length}/${DATA.health.length}`, 'feeds live'],
+  ];
+  $('#kpis').innerHTML = kpis.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+  const bits = DATA.incidents.slice(0, 8).map((i) => `<b>${esc(i.state)}</b> ${esc(i.title)}`);
+  bits.push(`<b>HOTSPOTS</b> ${fmt(DATA.hotspots.total24h)} detections/24h`);
+  if (hottest) bits.push(`<b>HEAT</b> ${esc(hottest.name)} ${hottest.tempC}°C`);
+  $('#ticker').innerHTML = `<span>${bits.join(' &nbsp;·&nbsp; ')}</span>`;
+}
+
+function renderIndex(sig) {
+  $('#index').innerHTML = [...STATES].sort((a, b) => sig[a].score - sig[b].score).map((s) => {
+    const x = sig[s]; const c = x.score < 55 ? '#f85149' : x.score < 75 ? '#d29922' : '#3fb950';
+    return `<div class="row"><b style="width:34px">${s}</b><div class="bar"><i style="width:${x.score}%;background:${c}"></i></div>`
+      + `<span>${Math.round(x.score)}</span><span class="muted small">${x.incidents} inc · ${x.hotspots} hot</span></div>`;
+  }).join('') + '<p class="muted small">100 = calm. Penalises incidents, warning-level alerts, satellite hotspots, extreme heat/wind/AQI. States without a connected incident feed score on hotspots + weather only — see Feed Health.</p>';
+}
+
+function correlations(sig) {
+  const out = [];
+  const byStateHot = [...STATES].sort((a, b) => sig[b].hotspots - sig[a].hotspots)[0];
+  if (sig[byStateHot].hotspots > 40) out.push(['red', `Satellite heat concentrating in ${byStateHot}`,
+    `${sig[byStateHot].hotspots} of the strongest 800 hotspot detections (24h) are in ${byStateHot}; ${fmt(DATA.hotspots.total24h)} detections nationally.`]);
+  const warn = DATA.incidents.filter((i) => i.severity === 'emergency' || i.severity === 'warning');
+  if (warn.length) out.push(['red', `${warn.length} warning-level alerts active`,
+    warn.slice(0, 3).map((i) => `${i.state}: ${i.title}`).join(' · ')]);
+  const hot = DATA.weather.filter((w) => w.tempC >= 38);
+  if (hot.length) out.push(['', `Extreme heat at ${hot.length} monitored places`,
+    hot.map((w) => `${w.name} ${w.tempC}°C`).join(' · ') + ' — fire-weather amplifier where hotspots overlap.']);
+  const gusty = DATA.weather.filter((w) => w.gustKmh >= 70);
+  if (gusty.length) out.push(['', 'Damaging-gust signal', gusty.map((w) => `${w.name} gusts ${w.gustKmh} km/h`).join(' · ')]);
+  const bigQ = DATA.quakes.filter((q) => q.mag >= 4.5);
+  if (bigQ.length) out.push(['', `${bigQ.length} M4.5+ quakes in region (30d)`, bigQ.slice(0, 3).map((q) => q.title).join(' · ')]);
+  const smoky = DATA.weather.filter((w) => (w.aqi ?? 0) >= 100);
+  if (smoky.length) out.push(['red', 'Unhealthy air quality', smoky.map((w) => `${w.name} AQI ${w.aqi}`).join(' · ')]);
+  if (!out.length) out.push(['green', 'No convergence signals', 'No rule thresholds crossed in the current snapshot.']);
+  return out;
+}
+function renderAlerts(sig) {
+  $('#alerts').innerHTML = correlations(sig).map(([cls, t, ev]) =>
+    `<div class="alert ${cls}"><b>${esc(t)}</b><div class="ev">${esc(ev)}</div></div>`).join('');
+}
+function renderBrief(sig) {
+  const worst = [...STATES].sort((a, b) => sig[a].score - sig[b].score).slice(0, 2);
+  const warn = DATA.incidents.filter((i) => i.severity !== 'info' && i.severity !== 'advice').length;
+  $('#brief').innerHTML =
+    `<p><b>${fmt(DATA.incidents.length)} incidents</b> across connected NSW/VIC feeds, ${warn} at warning level or above, with <b>${fmt(DATA.hotspots.total24h)} satellite hotspot detections</b> nationally in 24h.</p>`
+    + `<p>Lowest resilience scores: ${worst.map((s) => `<b>${s} ${Math.round(sig[s].score)}</b>`).join(', ')}. `
+    + `${DATA.quakes.length} earthquakes (30d) in the Australia region${DATA.quakes[0] ? `, latest ${esc(DATA.quakes[0].title)}` : ''}.</p>`
+    + `<p class="muted small">Rule-generated from the live snapshot at ${new Date(DATA.generatedAt).toLocaleTimeString('en-AU')}. QLD/WA/SA/TAS/NT/ACT incident feeds are not connected — absence here is a data gap, not an all-clear.</p>`;
+}
+
+function renderFeed() {
+  const q = ($('#search').value || '').toLowerCase();
+  let items = [];
+  if (feedTab === 'news') {
+    items = DATA.news.filter((n) => n.title.toLowerCase().includes(q)).map((n) =>
+      `<div class="feed-item" onclick="window.open('${esc(n.link)}','_blank')"><div>${esc(n.title)}</div><div class="meta">ABC News · ${ago(n.published)}</div></div>`);
+  } else {
+    const pool = feedTab === 'fires'
+      ? DATA.incidents.filter((i) => /fire/i.test(`${i.category} ${i.title}`)) : DATA.incidents;
+    items = pool.filter((i) => `${i.title} ${i.state} ${i.category}`.toLowerCase().includes(q))
+      .slice(0, 120).map((i) =>
+        `<div class="feed-item" data-inc="${esc(i.id)}"><span class="sev ${i.severity}">${esc(i.alert || i.severity)}</span> ${esc(i.title)}`
+        + `<div class="meta">${esc(i.source)} · ${esc(i.category)}${i.sizeHa ? ` · ${fmt(i.sizeHa)} ha` : ''}</div></div>`);
+  }
+  $('#feed').innerHTML = items.join('') || '<p class="muted">Nothing matches in the current snapshot.</p>';
+  document.querySelectorAll('[data-inc]').forEach((el) => el.addEventListener('click', () => {
+    const i = DATA.incidents.find((x) => x.id === el.dataset.inc);
+    if (i) { showIncident(i); if (view !== 'graph') map.flyTo([i.lat, i.lon], 8); }
+  }));
+}
+
+function renderChart(sig) {
+  const c = $('#chart'); const ctx = c.getContext('2d');
+  const W = c.clientWidth || 600; c.width = W; const H = 180; c.height = H;
+  const max = Math.max(1, ...STATES.map((s) => sig[s].incidents + sig[s].hotspots));
+  const bw = W / STATES.length;
+  ctx.font = '11px sans-serif';
+  STATES.forEach((s, idx) => {
+    const x = idx * bw + 8, w = bw - 16;
+    const ih = sig[s].incidents / max * (H - 40), hh = sig[s].hotspots / max * (H - 40);
+    ctx.fillStyle = '#f0883e'; ctx.fillRect(x, H - 22 - hh, w, hh);
+    ctx.fillStyle = '#58a6ff'; ctx.fillRect(x, H - 22 - hh - ih, w, ih);
+    ctx.fillStyle = '#8b98a9'; ctx.fillText(s, x + 2, H - 6);
+    ctx.fillText(String(sig[s].incidents + sig[s].hotspots), x + 2, H - 26 - hh - ih);
+  });
+  ctx.fillStyle = '#58a6ff'; ctx.fillText('■ incidents', 8, 14);
+  ctx.fillStyle = '#f0883e'; ctx.fillText('■ hotspots (top 800)', 90, 14);
+}
+
+function renderHealth() {
+  $('#health-src').textContent = `checked ${new Date(DATA.generatedAt).toLocaleTimeString('en-AU')}`;
+  $('#health').innerHTML = DATA.health.map((h) =>
+    `<div class="row"><span>${esc(h.name)}</span><span class="health-${h.status}">${h.status === 'live' ? `● live · ${fmt(h.count)}` : h.status === 'gap' ? '○ gap' : '● error'}</span></div>`
+    + (h.note || h.error ? `<div class="muted small">${esc(h.note || h.error)}</div>` : '')).join('');
+}
+
+function renderCascade() {
+  const sel = $('#cascade-select')?.value || 'Sydney';
+  const seen = new Set([sel]); let frontier = [sel]; const rings = [];
+  for (let depth = 0; depth < 3; depth++) {
+    const next = [];
+    for (const n of frontier) for (const m of neighbours(n)) if (!seen.has(m)) { seen.add(m); next.push(m); }
+    if (next.length) rings.push(next); frontier = next;
+  }
+  $('#cascade').innerHTML =
+    `<label class="muted small">If this node fails: </label><select id="cascade-select">${ENTITIES.map((e) =>
+      `<option ${e.name === sel ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>`
+    + rings.map((r, i) => `<div class="row"><span class="muted">Wave ${i + 1}</span><span class="small">${r.map(esc).join(' · ')}</span></div>`).join('')
+    + `<p class="muted small">${seen.size - 1} linked nodes reached within 3 hops on the dependency graph.</p>`;
+  $('#cascade-select').addEventListener('change', renderCascade);
+}
+
+function renderLogistics() {
+  const top = [...DATA.incidents].sort((a, b) =>
+    ({ emergency: 0, warning: 1, advice: 2, info: 3 }[a.severity] - { emergency: 0, warning: 1, advice: 2, info: 3 }[b.severity])
+    || (b.sizeHa || 0) - (a.sizeHa || 0))[0];
+  if (!top) { $('#logistics').innerHTML = '<p class="muted">No incidents in current feeds.</p>'; return; }
+  const nodes = ENTITIES.filter((e) => e.type === 'port' || e.type === 'airport')
+    .map((e) => ({ e, d: distKm(top, e) })).sort((a, b) => a.d - b.d).slice(0, 5);
+  $('#logistics').innerHTML = `<p class="small">Priority incident: <b>${esc(top.title)}</b> (${esc(top.state)})</p>`
+    + nodes.map(({ e, d }) => `<div class="row"><span>${esc(e.name)} <span class="muted">${e.type}</span></span><span>${Math.round(d)} km</span></div>`).join('')
+    + '<p class="muted small">Straight-line distance to relief entry points; road access not modelled.</p>';
+}
+
+function renderSar() {
+  const coastal = ['Sydney', 'Melbourne', 'Brisbane', 'Perth', 'Adelaide', 'Hobart', 'Darwin', 'Cairns'];
+  const rows = DATA.weather.filter((w) => coastal.includes(w.name)).map((w) => {
+    const score = Math.max(0, 100 - Math.max(0, w.windKmh - 15) * 1.6 - Math.max(0, (w.gustKmh || 0) - 40) - (w.precipMm || 0) * 8);
+    return { w, score: Math.round(score) };
+  }).sort((a, b) => b.score - a.score);
+  $('#sar').innerHTML = rows.map(({ w, score }) =>
+    `<div class="row"><span>${esc(w.name)}</span><div class="bar"><i style="width:${score}%;background:${score > 70 ? '#3fb950' : score > 45 ? '#d29922' : '#f85149'}"></i></div><span>${score}</span>`
+    + `<span class="muted small">${w.windKmh} km/h</span></div>`).join('')
+    + '<p class="muted small">Search-window score from current wind/gusts/rain (Open-Meteo). Higher = calmer.</p>';
+}
+
+function renderNarrative() {
+  const topics = { fire: /fire|bushfire|blaze/i, flood: /flood|rain|storm/i, heat: /heat|temperature|hot/i,
+    quake: /earthquake|quake|tremor/i, power: /power|blackout|energy/i, health: /hospital|health|virus/i,
+    crime: /police|charged|court/i, economy: /economy|inflation|rates|jobs/i };
+  const counts = Object.entries(topics).map(([t, re]) => [t, DATA.news.filter((n) => re.test(n.title)).length])
+    .sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...counts.map((c) => c[1]));
+  $('#narrative').innerHTML = counts.map(([t, n]) =>
+    `<div class="row"><span style="width:70px">${t}</span><div class="bar"><i style="width:${n / max * 100}%;background:#bc8cff"></i></div><span>${n}</span></div>`).join('')
+    + `<p class="muted small">Topic mentions across ${DATA.news.length} current ABC headlines. Aggregate only.</p>`;
+}
+
+/* ---------- boot ---------- */
+async function load() {
+  try {
+    const res = await fetch('/api/data');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    DATA = await res.json();
+  } catch (err) {
+    $('#ticker').innerHTML = `<span>Live data endpoint unavailable (${esc(err.message)}). Panels will populate when /api/data responds.</span>`;
+    DATA = { generatedAt: new Date().toISOString(), incidents: [], quakes: [], hotspots: { total24h: 0, points: [] }, weather: [], news: [], health: [] };
+  }
+  const sig = stateSignals();
+  renderKpis(sig); renderIndex(sig); renderAlerts(sig); renderBrief(sig);
+  renderFeed(); renderChart(sig); renderHealth(); renderCascade();
+  renderLogistics(); renderSar(); renderNarrative(); drawLayers();
+  $('#updated').textContent = `Snapshot ${new Date(DATA.generatedAt).toLocaleString('en-AU')} · refreshes every 30 min.`;
+}
+
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+  view = b.dataset.view;
+  document.querySelectorAll('[data-view]').forEach((x) => x.classList.toggle('active', x === b));
+  drawLayers(); if (view !== 'graph' && map) setTimeout(() => map.invalidateSize(), 50);
+}));
+document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+  feedTab = b.dataset.tab;
+  document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('active', x === b));
+  renderFeed();
+}));
+$('#search').addEventListener('input', () => {
+  renderFeed();
+  const q = $('#search').value.toLowerCase();
+  const hit = ENTITIES.find((e) => e.name.toLowerCase() === q);
+  if (hit) { showEntity(hit); if (view !== 'graph') map.flyTo([hit.lat, hit.lon], 7); }
+});
+$('#reset-view').addEventListener('click', () => { if (map) map.setView([-27.5, 134], 4); });
+$('#dossier-close').addEventListener('click', () => { $('#dossier').hidden = true; });
+setInterval(() => { $('#clock').textContent = new Date().toLocaleString('en-AU', { weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }); }, 1000);
+window.addEventListener('resize', () => { if (DATA) { renderChart(stateSignals()); if (view === 'graph') drawGraph(); } });
+
+initMap();
+load();
+setInterval(load, 30 * 60 * 1000);
