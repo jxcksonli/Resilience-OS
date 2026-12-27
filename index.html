@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Resilience OS — Australia, live</title>
-<meta name="description" content="A live map of Australia's hazards, links and cascading risk.">
+<meta name="description" content="Resilience OS — Australia OSINT intelligence surface: live hazards, BOM warnings, fire extents, foreign interference, cyber threats and cascading risk correlated from public data.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -22,9 +22,16 @@
 </header>
 <div id="ticker" aria-label="Live ticker"><span>Loading live feeds…</span></div>
 
+<nav id="top-tabs" aria-label="Sections">
+  <button data-top-tab="overview" class="active">Overview</button>
+  <button data-top-tab="external">External</button>
+  <button data-top-tab="cyber">Cyber</button>
+  <button data-top-tab="more">More</button>
+</nav>
+
 <section id="kpis"></section>
 
-<main>
+<main id="tab-overview" class="tab-page">
   <section class="panel centre">
     <div class="panel-head">
       <h2>God-view · entity graph on map</h2>
@@ -41,18 +48,19 @@
       <svg id="graph-svg" hidden></svg>
       <div id="legend"></div>
     </div>
-    <div class="panel-foot" id="map-foot">Sources: NSW RFS · VicEmergency · DEA Hotspots · USGS · Open-Meteo</div>
+    <div class="panel-foot" id="map-foot">Sources: NSW RFS · VicEmergency · QLD Fire · SA CFS/MFS · ACT ESA · BOM warnings · Digital Atlas fire extents · DEA Hotspots · USGS · Open-Meteo</div>
   </section>
 
   <aside class="col">
     <section class="panel"><div class="panel-head"><h2>Resilience index</h2><span class="src">fused signals</span></div><div id="index"></div></section>
+    <section class="panel"><div class="panel-head"><h2>BOM warnings</h2><span class="src">by state · no map coordinates published</span></div><div id="warnings"></div></section>
     <section class="panel"><div class="panel-head"><h2>Correlation alerts</h2><span class="src">evidence-linked</span></div><div id="alerts"></div></section>
     <section class="panel"><div class="panel-head"><h2>Situation brief</h2><span class="src" id="brief-src">auto-generated</span></div><div id="brief"></div></section>
   </aside>
 
   <section class="panel feed-panel">
     <div class="panel-head"><h2>Live feed</h2>
-      <div class="tabs"><button data-tab="incidents" class="active">Incidents</button><button data-tab="fires">Fires</button><button data-tab="news">News</button></div>
+      <div class="tabs"><button data-tab="incidents" class="active">Incidents</button><button data-tab="fires">Fires</button><button data-tab="warnings">Warnings</button><button data-tab="extents">Extents</button><button data-tab="news">News</button></div>
     </div>
     <input id="search" type="search" placeholder="Command search — place, incident, port, hospital…">
     <div id="feed"></div>
@@ -65,6 +73,35 @@
   <section class="panel"><div class="panel-head"><h2>Search &amp; rescue</h2><span class="src">weather window</span></div><div id="sar"></div></section>
   <section class="panel"><div class="panel-head"><h2>Narrative radar</h2><span class="src">ABC aggregate topics</span></div><div id="narrative"></div></section>
 </main>
+
+<section id="tab-external" class="tab-page soon-page" hidden>
+  <div class="soon-head"><h2>External threat layer</h2><p>Coming in the next pushes. Public data only, source-cited, confidence-labelled — signals are shown for every country, allies included.</p></div>
+  <div class="soon-grid">
+    <article class="panel soon-card"><h3>Country watch</h3><p>Priority and emerging countries scored from official statements, sanctions, cyber advisories and public indicators.</p><span class="soon-tag">Next push</span></article>
+    <article class="panel soon-card"><h3>Pacific influence map</h3><p>Ports, cables, aid and infrastructure projects across the Pacific — who is building what, where.</p><span class="soon-tag">Next push</span></article>
+    <article class="panel soon-card"><h3>Foreign interference radar</h3><p>State-media narratives, coordinated inauthentic behaviour reports and election-integrity signals, aggregate only.</p><span class="soon-tag">Next push</span></article>
+    <article class="panel soon-card"><h3>Research &amp; critical tech</h3><p>University/defence research incidents, export-control cases and critical-minerals deals.</p><span class="soon-tag">Next push</span></article>
+  </div>
+</section>
+
+<section id="tab-cyber" class="tab-page soon-page" hidden>
+  <div class="soon-head"><h2>Cyber</h2><p>Coming in the next pushes, in its own tab so Overview stays readable. Public disclosures only — no leaked data.</p></div>
+  <div class="soon-grid">
+    <article class="panel soon-card"><h3>ASD advisories</h3><p>Australian Signals Directorate / ACSC advisories mapped to affected sectors.</p><span class="soon-tag">Next push</span></article>
+    <article class="panel soon-card"><h3>Exploited vulnerabilities</h3><p>Known-exploited flaws filtered to technology Australian government and critical infrastructure actually runs.</p><span class="soon-tag">Next push</span></article>
+    <article class="panel soon-card"><h3>Ransomware &amp; breaches</h3><p>Publicly disclosed Australian victims by sector, including retailer cyberattacks.</p><span class="soon-tag">Next push</span></article>
+    <article class="panel soon-card"><h3>Internet health</h3><p>BGP/DNS anomalies, undersea cable faults, major outages and GPS-jamming reports.</p><span class="soon-tag">Next push</span></article>
+  </div>
+</section>
+
+<section id="tab-more" class="tab-page soon-page" hidden>
+  <div class="soon-head"><h2>More layers</h2><p>Coming in the next pushes. Everything collated from public sources; gaps labelled, never faked.</p></div>
+  <div class="soon-grid">
+    <article class="panel soon-card"><h3>Scam radar</h3><p>ACCC/Scamwatch losses and investment-scam trends. No crypto.</p><span class="soon-tag">Next push</span></article>
+    <article class="panel soon-card"><h3>Space layer</h3><p>Satellite passes over Australia, launches, debris conjunctions and space weather.</p><span class="soon-tag">Next push</span></article>
+    <article class="panel soon-card"><h3>Biosecurity &amp; supply chain</h3><p>Pest/disease incursions, port congestion and fuel/food dependency chokepoints.</p><span class="soon-tag">Next push</span></article>
+  </div>
+</section>
 
 <footer>
   Public data only. In an emergency call 000.

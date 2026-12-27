@@ -1,13 +1,17 @@
 # Resilience OS
 
-A live map of Australia's hazards, links and cascading risk.
+**Australia OSINT intelligence surface — live hazards, foreign interference, cyber threats and cascading risk, correlated from public data.**
 
 **Live:** [resilience-os-au.vercel.app](https://resilience-os-au.vercel.app/)
 
 ![Resilience OS](docs/screenshot.png)
 
-Fires, satellite hotspots, earthquakes, weather and news — fused onto one map/graph surface with a resilience index, correlation alerts and a situation brief. Every panel shows its source and timestamp; gaps are labelled, never faked.
+Fires, BOM warnings, satellite hotspots, mapped fire extents, earthquakes, weather and news — fused onto one map/graph surface with a resilience index, correlation alerts and a situation brief. Expanding into external-threat, Pacific, foreign-interference and cyber layers.
 
-Data: NSW RFS · VicEmergency · Geoscience Australia · Digital Atlas · USGS · Open-Meteo · ABC News. Refreshing every 30 minutes.
+Built for analysts, researchers and agencies who need the whole picture fast. Every panel is source-cited and timestamped; gaps are labelled, never faked.
 
-Public data only.
+Everything here is collated from public sources only. That is the point: this much correlation is possible from open data alone. With private or operational data feeds, the same engine would produce far stronger, earlier and more specific assessments.
+
+Data: NSW RFS · VicEmergency · QLD Fire Department · SA CFS/MFS · ACT ESA · Bureau of Meteorology · Geoscience Australia · Digital Atlas · USGS · Open-Meteo · ABC News. Refreshing every 30 minutes.
+
+Interested in the approach or where this could go? Open an issue or reach out via [GitHub](https://github.com/jxcksonli).
