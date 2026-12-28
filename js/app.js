@@ -560,7 +560,7 @@ function renderExtHealth() {
 }
 function initPacMap() {
   if (pacMap || !EXT) return;
-  pacMap = L.map('pac-map', { zoomControl: true }).setView([-16, 172], 3);
+  pacMap = L.map('pac-map', { zoomControl: true, scrollWheelZoom: false, worldCopyJump: true }).setView([-17, 175], 4);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     { attribution: 'Tiles &copy; Esri — Esri, DeLorme, NAVTEQ', maxZoom: 10 }).addTo(pacMap);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
