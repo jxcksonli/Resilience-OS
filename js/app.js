@@ -463,6 +463,171 @@ function renderNarrative() {
     + `<p class="muted small">Topic mentions across ${DATA.news.length} current ABC headlines. Aggregate only.</p>`;
 }
 
+/* ---------- external tab ---------- */
+let EXT = null, extGroup = 'all', extKind = 'all', pacMap = null;
+const scoreColor = (s) => (s >= 55 ? '#f85149' : s >= 35 ? '#d29922' : s >= 18 ? '#58a6ff' : '#3fb950');
+function sigMeta(s) {
+  return `<div class="meta">${esc(s.source)} · <span class="conf ${s.confidence.toLowerCase()}">${esc(s.confidence)} confidence</span>${s.at ? ` · ${ago(s.at)}` : ''}</div>`;
+}
+function renderExtKpis() {
+  const c = EXT.countries, p = EXT.pacific;
+  const landings = p.cables.reduce((a, x) => a + x.landings.length, 0);
+  const kpis = [
+    [c.length, 'countries watched'],
+    [c.filter((x) => (x.advisoryLevel || 0) >= 3).length, 'advisory level 3+'],
+    [c.filter((x) => x.sanctionsEntries).length, 'UN sanctions regimes'],
+    [EXT.disasters.length, 'GDACS alerts shown'],
+    [p.projects.length, 'Pacific WB projects active'],
+    [`$${fmt(p.projectTotalUsdM)}m`, 'WB commitments (USD)'],
+    [p.cables.length, 'Pacific cables tracked'],
+    [landings, 'cable landing points'],
+    [p.aiffp.length, 'AIFFP investments listed'],
+    [`${EXT.health.filter((h) => h.status === 'live').length}/${EXT.health.length}`, 'external feeds live'],
+  ];
+  $('#ext-kpis').innerHTML = kpis.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+}
+function renderCountries() {
+  const q = ($('#ext-search').value || '').toLowerCase();
+  const rows = EXT.countries.filter((c) =>
+    (extGroup === 'all' || c.group === extGroup) && c.name.toLowerCase().includes(q));
+  $('#ext-country-src').textContent = `${rows.length} of ${EXT.countries.length} countries · snapshot ${new Date(EXT.generatedAt).toLocaleString('en-AU')}`;
+  $('#ext-countries').innerHTML = rows.map((c) => `
+    <article class="country-card" data-country="${esc(c.iso3)}">
+      <div class="cc-head"><div><h3>${esc(c.name)}</h3><div class="grp">${esc(c.groupLabel)}</div></div>
+      <div class="score" style="color:${scoreColor(c.score)}">${c.score}</div></div>
+      <div class="bar"><i style="width:${c.score}%;background:${scoreColor(c.score)}"></i></div>
+      ${c.signals.slice(0, 3).map((s) => `<div class="sig">${esc(s.label)}${sigMeta(s)}</div>`).join('')
+        || '<div class="sig muted">No signals in connected official feeds.</div>'}
+      ${c.signals.length > 3 ? `<div class="sig muted">+${c.signals.length - 3} more signals — click for dossier</div>` : ''}
+    </article>`).join('') || '<p class="muted">No countries match.</p>';
+  document.querySelectorAll('[data-country]').forEach((el) => el.addEventListener('click', () => {
+    const c = EXT.countries.find((x) => x.iso3 === el.dataset.country);
+    if (!c) return;
+    dossier(`<h3>${esc(c.name)}</h3><div class="muted">${esc(c.groupLabel)} · signal intensity ${c.score}/100</div>`
+      + kv('Highest advisory level (US/UK)', c.advisoryLevel ?? 'none published')
+      + kv('UN sanctions entries', c.sanctionsEntries || '—')
+      + kv('GDACS alerts', c.disasterCount) + kv('Statement mentions', c.mentionCount)
+      + '<h4>Signals</h4>'
+      + (c.signals.map((s) => `<div class="sig" style="padding:6px 0;border-bottom:1px solid #151c26"><b>${esc(s.label)}</b>`
+        + (s.detail ? `<div class="small">${esc(s.detail)}</div>` : '') + sigMeta(s)
+        + (s.url ? `<div><a href="${esc(s.url)}" target="_blank" rel="noopener">Official source ↗</a></div>` : '') + '</div>').join('')
+        || '<p class="muted">No signals in connected official feeds.</p>')
+      + '<p class="muted small">Signal intensity is not a threat judgement. No attribution beyond what each cited official source states.</p>');
+  }));
+}
+function renderProjects() {
+  const q = ($('#ext-proj-search').value || '').toLowerCase();
+  const rows = EXT.pacific.projects.filter((p) =>
+    (extKind === 'all' || p.kind === extKind)
+    && `${p.title} ${p.country} ${p.agency}`.toLowerCase().includes(q));
+  $('#ext-proj-src').textContent = `${rows.length} active · World Bank Projects API`;
+  $('#ext-projects').innerHTML = rows.slice(0, 80).map((p) => `
+    <div class="ext-item" data-proj="${esc(p.id)}">
+      <span class="amt">${p.commitmentUsdM != null ? `$${fmt(Math.round(p.commitmentUsdM))}m` : ''}</span>
+      <span class="kind-tag">${esc(p.kind)}</span> ${esc(p.title)}
+      <div class="meta">${esc(p.country)} · ${esc(p.agency || p.borrower || 'World Bank')} · closes ${esc(String(p.closing || '').slice(0, 10))}</div>
+    </div>`).join('') || '<p class="muted">No projects match.</p>';
+  document.querySelectorAll('[data-proj]').forEach((el) => el.addEventListener('click', () => {
+    const p = EXT.pacific.projects.find((x) => x.id === el.dataset.proj);
+    if (p) window.open(p.url, '_blank', 'noopener');
+  }));
+}
+function renderAiffp() {
+  $('#ext-aiffp').innerHTML = EXT.pacific.aiffp.map((a) => `
+    <div class="ext-item" onclick="window.open('${esc(a.url)}','_blank','noopener')">
+      <span class="kind-tag">${esc(a.kind)}</span> ${esc(a.title)}
+      <div class="meta">${esc(a.place)}${a.status ? ` · ${esc(a.status)}` : ''} · ${esc(a.funder)} · ${esc(a.source)}, checked ${esc(a.checked)}</div>
+    </div>`).join('');
+}
+function renderPacDisasters() {
+  const alerts = EXT.pacific.disasters;
+  const relief = EXT.pacific.projects.filter((p) => p.kind === 'disaster/climate').slice(0, 8);
+  $('#ext-pac-disasters').innerHTML =
+    (alerts.map((d) => `<div class="ext-item" onclick="window.open('${esc(d.url)}','_blank','noopener')">`
+      + `<span class="sev ${d.alert === 'Red' ? 'emergency' : d.alert === 'Orange' ? 'warning' : 'advice'}">GDACS ${esc(d.alert)}</span> ${esc(d.title)}`
+      + `<div class="meta">${esc(d.country)} · ${ago(d.published)}</div></div>`).join('')
+      || '<p class="muted small">No current GDACS alerts in Pacific states.</p>')
+    + '<h4 style="margin:10px 0 4px">Disaster/climate resilience projects (World Bank)</h4>'
+    + relief.map((p) => `<div class="ext-item" onclick="window.open('${esc(p.url)}','_blank','noopener')">${esc(p.title)}`
+      + `<div class="meta">${esc(p.country)} · ${p.commitmentUsdM != null ? `$${fmt(Math.round(p.commitmentUsdM))}m` : ''} · ${esc(p.agency || '')}</div></div>`).join('');
+}
+function renderExtHealth() {
+  $('#ext-health-src').textContent = `checked ${new Date(EXT.generatedAt).toLocaleTimeString('en-AU')}`;
+  $('#ext-health').innerHTML = EXT.health.map((h) =>
+    `<div class="row"><span>${esc(h.name)}</span><span class="health-${h.status}">${h.status === 'live' ? `● live · ${fmt(h.count)}` : h.status === 'gap' ? '○ gap' : '● error'}</span></div>`
+    + (h.note || h.error ? `<div class="muted small">${esc(h.note || h.error)}</div>` : '')).join('')
+    + EXT.notes.map((n) => `<p class="muted small">${esc(n)}</p>`).join('');
+}
+function initPacMap() {
+  if (pacMap || !EXT) return;
+  pacMap = L.map('pac-map', { zoomControl: true }).setView([-16, 172], 3);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    { attribution: 'Tiles &copy; Esri — Esri, DeLorme, NAVTEQ', maxZoom: 10 }).addTo(pacMap);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    { maxZoom: 10 }).addTo(pacMap);
+  const colors = ['#58a6ff', '#39c5cf', '#bc8cff', '#3fb950', '#d29922', '#f0883e'];
+  EXT.pacific.cables.forEach((cable, idx) => {
+    const color = colors[idx % colors.length];
+    const lines = cable.geometry.type === 'MultiLineString' ? cable.geometry.coordinates
+      : cable.geometry.type === 'LineString' ? [cable.geometry.coordinates] : [];
+    for (const line of lines) {
+      // Split segments that jump the antimeridian so lines don't streak across the map.
+      let seg = [];
+      const flush = () => { if (seg.length > 1) L.polyline(seg, { color, weight: 1.6, opacity: 0.75 }).addTo(pacMap); seg = []; };
+      for (const [lon, lat] of line) {
+        if (seg.length && Math.abs(lon - seg[seg.length - 1][1]) > 180) flush();
+        seg.push([lat, lon]);
+      }
+      flush();
+    }
+    for (const lp of cable.landings) {
+      if (lp.lat == null || lp.lon == null) continue;
+      L.circleMarker([lp.lat, lp.lon], { radius: 4, color, weight: 1.5, fillColor: '#0d1117', fillOpacity: 0.9 })
+        .bindTooltip(`${lp.name} — ${cable.name}`, { direction: 'top', opacity: 0.9 })
+        .on('click', () => dossier(`<h3>${esc(cable.name)}</h3><div class="muted">Submarine cable · TeleGeography</div>`
+          + kv('Landing point', lp.name) + kv('Length', cable.length || '—')
+          + kv('Ready for service', cable.rfs || '—') + kv('Owners', cable.owners || 'not published in feed')
+          + kv('All landings', cable.landings.map((x) => x.name).join(' · ') || '—')))
+        .addTo(pacMap);
+    }
+  });
+  for (const d of EXT.pacific.disasters) {
+    if (d.lat == null || d.lon == null) continue;
+    L.circleMarker([d.lat, d.lon], { radius: 8, color: d.alert === 'Red' ? '#f85149' : d.alert === 'Orange' ? '#d29922' : '#58a6ff', weight: 2, fillOpacity: 0.35 })
+      .bindTooltip(d.title, { direction: 'top', opacity: 0.9 }).addTo(pacMap);
+  }
+  $('#pac-legend').innerHTML = '<span><i class="dot" style="background:#58a6ff"></i>cable route</span>'
+    + '<span><i class="dot" style="background:#0d1117;border:2px solid #39c5cf"></i>landing point (click)</span>'
+    + '<span><i class="dot" style="background:#d29922"></i>GDACS Pacific alert</span>'
+    + `<span>${EXT.pacific.cables.length} cables · routes © TeleGeography</span>`;
+}
+async function loadExternal() {
+  if (EXT) { if (pacMap) setTimeout(() => pacMap.invalidateSize(), 50); return; }
+  try {
+    const res = await fetch('/api/external');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    EXT = await res.json();
+  } catch (err) {
+    $('#ext-countries').innerHTML = `<p class="muted">External data endpoint unavailable (${esc(err.message)}). Country watch and Pacific panels will populate when /api/external responds.</p>`;
+    return;
+  }
+  renderExtKpis(); renderCountries(); renderProjects(); renderAiffp();
+  renderPacDisasters(); renderExtHealth(); initPacMap();
+  setTimeout(() => { if (pacMap) pacMap.invalidateSize(); }, 60);
+}
+document.querySelectorAll('[data-ext-group]').forEach((b) => b.addEventListener('click', () => {
+  extGroup = b.dataset.extGroup;
+  document.querySelectorAll('[data-ext-group]').forEach((x) => x.classList.toggle('active', x === b));
+  if (EXT) renderCountries();
+}));
+document.querySelectorAll('[data-ext-kind]').forEach((b) => b.addEventListener('click', () => {
+  extKind = b.dataset.extKind;
+  document.querySelectorAll('[data-ext-kind]').forEach((x) => x.classList.toggle('active', x === b));
+  if (EXT) renderProjects();
+}));
+$('#ext-search').addEventListener('input', () => { if (EXT) renderCountries(); });
+$('#ext-proj-search').addEventListener('input', () => { if (EXT) renderProjects(); });
+
 /* ---------- boot ---------- */
 async function load() {
   try {
@@ -486,6 +651,7 @@ document.querySelectorAll('[data-top-tab]').forEach((b) => b.addEventListener('c
   for (const name of ['overview', 'external', 'cyber', 'more'])
     document.querySelector(`#tab-${name}`).hidden = name !== b.dataset.topTab;
   if (b.dataset.topTab === 'overview' && map) setTimeout(() => { map.invalidateSize(); if (DATA) renderChart(stateSignals()); }, 50);
+  if (b.dataset.topTab === 'external') loadExternal();
 }));
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
   view = b.dataset.view;

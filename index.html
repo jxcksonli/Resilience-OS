@@ -74,11 +74,68 @@
   <section class="panel"><div class="panel-head"><h2>Narrative radar</h2><span class="src">ABC aggregate topics</span></div><div id="narrative"></div></section>
 </main>
 
-<section id="tab-external" class="tab-page soon-page" hidden>
-  <div class="soon-head"><h2>External threat layer</h2><p>Coming in the next pushes. Public data only, source-cited, confidence-labelled — signals are shown for every country, allies included.</p></div>
+<section id="tab-external" class="tab-page ext-page" hidden>
+  <div class="soon-head">
+    <h2>External — country watch &amp; Pacific influence</h2>
+    <p>Public official sources only, every signal source-cited, timestamped and confidence-labelled. Allies are scored on exactly the same basis as every other country — signals are signals. Signal intensity measures how much official-source signal is moving; it is not a threat judgement, and nothing is attributed beyond what the cited source states.</p>
+    <p>Collated from public data alone — that is the point. With private or operational data feeds, the same engine would produce far stronger, earlier and more specific assessments.</p>
+  </div>
+  <section id="ext-kpis" class="ext-kpis"></section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Country watch</h2><span class="src" id="ext-country-src">loading official feeds…</span></div>
+    <div class="ext-controls">
+      <div class="tabs" id="ext-group-tabs">
+        <button data-ext-group="all" class="active">All</button>
+        <button data-ext-group="pacific">Neighbours &amp; Pacific</button>
+        <button data-ext-group="partners">Allies &amp; partners</button>
+        <button data-ext-group="elevated">Major powers &amp; elevated-risk</button>
+      </div>
+      <input id="ext-search" type="search" placeholder="Search country…">
+    </div>
+    <div id="ext-countries" class="country-grid"><p class="muted">Loading country watch…</p></div>
+    <p class="muted small">Sources: US Department of State travel advisories · UK FCDO travel advice (GOV.UK) · UN Security Council consolidated sanctions list · GDACS (UN / European Commission) · Australian PM media releases · UN News. Click a card for every signal. Smartraveller/DFAT levels are not connected — see External feed health.</p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Pacific influence map</h2><span class="src">cables · landing points · disaster alerts</span></div>
+    <div id="pac-map-wrap"><div id="pac-map"></div><div id="pac-legend"></div></div>
+    <div class="panel-foot">Cable routes, owners and landing points: TeleGeography Submarine Cable Map. Disaster alerts: GDACS. Project markers are not plotted — World Bank/AIFFP records publish no coordinates, so projects are listed below rather than placed at invented locations.</div>
+  </section>
+
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>Who is building what — Pacific projects</h2><span class="src" id="ext-proj-src">World Bank active portfolio</span></div>
+      <div class="ext-controls">
+        <div class="tabs" id="ext-kind-tabs">
+          <button data-ext-kind="all" class="active">All</button>
+          <button data-ext-kind="port">Ports</button>
+          <button data-ext-kind="cable/digital">Cables/digital</button>
+          <button data-ext-kind="energy">Energy</button>
+          <button data-ext-kind="transport">Transport</button>
+          <button data-ext-kind="disaster/climate">Disaster/climate</button>
+        </div>
+        <input id="ext-proj-search" type="search" placeholder="Search project / country…">
+      </div>
+      <div id="ext-projects" class="ext-list"><p class="muted">Loading projects…</p></div>
+    </section>
+    <div class="col">
+      <section class="panel">
+        <div class="panel-head"><h2>Australia in the Pacific — AIFFP</h2><span class="src">aiffp.gov.au · checked 28 Dec 2026</span></div>
+        <div id="ext-aiffp" class="ext-list"><p class="muted">Loading…</p></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Pacific disaster response signals</h2><span class="src">GDACS + disaster/climate projects</span></div>
+        <div id="ext-pac-disasters" class="ext-list"><p class="muted">Loading…</p></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>External feed health</h2><span class="src" id="ext-health-src">—</span></div>
+        <div id="ext-health"><p class="muted">Loading…</p></div>
+      </section>
+    </div>
+  </div>
+
   <div class="soon-grid">
-    <article class="panel soon-card"><h3>Country watch</h3><p>Priority and emerging countries scored from official statements, sanctions, cyber advisories and public indicators.</p><span class="soon-tag">Next push</span></article>
-    <article class="panel soon-card"><h3>Pacific influence map</h3><p>Ports, cables, aid and infrastructure projects across the Pacific — who is building what, where.</p><span class="soon-tag">Next push</span></article>
     <article class="panel soon-card"><h3>Foreign interference radar</h3><p>State-media narratives, coordinated inauthentic behaviour reports and election-integrity signals, aggregate only.</p><span class="soon-tag">Next push</span></article>
     <article class="panel soon-card"><h3>Research &amp; critical tech</h3><p>University/defence research incidents, export-control cases and critical-minerals deals.</p><span class="soon-tag">Next push</span></article>
   </div>
