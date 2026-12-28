@@ -129,9 +129,12 @@ const AIFFP = [
 }));
 
 const GAPS = [
-  ['Smartraveller (DFAT) advice levels', 'smartraveller.gov.au blocks automated fetch (HTTP 403) and publishes no open API — Australian advice levels not connected; US + UK official advisories shown instead'],
-  ['DFAT / Defence media releases', 'dfat.gov.au and defence.gov.au block or time out on automated fetch — Australian statements use the PM media feed, which is connected'],
-  ['ReliefWeb (UN OCHA)', 'API requires a pre-approved appname since Nov 2025 — not connected; GDACS covers disaster alerts'],
+  ['Smartraveller (DFAT) advice levels', 'smartraveller.gov.au blocks automated fetch (HTTP 403) and publishes no open API, so Australian advice levels are not connected; US and UK official advisories are shown instead'],
+  ['DFAT / Defence media releases', 'dfat.gov.au and defence.gov.au block or time out on automated fetch, so Australian statements use the PM media feed, which is connected'],
+  ['ReliefWeb (UN OCHA)', 'API requires a pre-approved appname since Nov 2025, so it is not connected; GDACS covers disaster alerts'],
+  ['Home Affairs / ASIO / eSafety releases', 'homeaffairs.gov.au and esafety.gov.au return HTTP 403 to automated fetch and asio.gov.au times out, so foreign interference signals come from the AEC, platform transparency reporting, DFRLab and public news aggregation instead'],
+  ['Foreign Influence Transparency Scheme register', 'transparency.ag.gov.au did not respond to automated fetch, so register entries are not connected'],
+  ['DISR / CSIRO / ARC releases', 'industry.gov.au and arc.gov.au time out and csiro.au returns HTTP 403 to automated fetch, so research and critical minerals signals come from public news aggregation and ASPI analysis instead'],
 ];
 
 async function fetchWithTimeout(url, ms = 15000) {
@@ -146,7 +149,8 @@ async function fetchWithTimeout(url, ms = 15000) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return res;
     } catch (err) {
-      if (attempt === 1 || /^HTTP 4/.test(err.message)) throw err;
+      if (attempt === 1 || (/^HTTP 4/.test(err.message) && err.message !== 'HTTP 429')) throw err;
+      await new Promise((r) => setTimeout(r, 1200));
     } finally { clearTimeout(t); }
   }
 }
@@ -355,6 +359,226 @@ function mentionsFor(country, items) {
   return hits.sort((a, b) => Date.parse(b.published) - Date.parse(a.published));
 }
 
+// ---------- foreign interference radar + research and critical tech ----------
+// Aggregate public data only. No private-person tracking: items are public
+// headlines and official releases, grouped by theme, with the publisher and
+// date on every item. Headline aggregation is labelled Medium confidence for
+// the fact a story was published, and topic buckets are keyword counts, not
+// findings. Nothing is attributed beyond what the cited source states.
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function withinDays(dateStr, days) {
+  const t = Date.parse(dateStr);
+  return !isNaN(t) && Date.now() - t <= days * DAY && t <= Date.now() + DAY;
+}
+
+function dedupeSort(items, limit) {
+  const seen = new Set();
+  return items
+    .filter((i) => {
+      const key = i.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => Date.parse(b.published) - Date.parse(a.published))
+    .slice(0, limit);
+}
+
+// Public news aggregation via Google News RSS, one curated query per theme.
+// The publisher named by the feed is kept as the source on every item.
+async function googleNews(query, category, days = 180) {
+  const url = 'https://news.google.com/rss/search?q='
+    + encodeURIComponent(`${query} when:${days}d`)
+    + '&hl=en-AU&gl=AU&ceid=AU:en';
+  const res = await fetchWithTimeout(url, 20000);
+  return parseRss(await res.text(), 100).map((i) => {
+    const srcMatch = i.raw.match(/<source[^>]*>([\s\S]*?)<\/source>/);
+    const publisher = srcMatch ? stripHtml(srcMatch[1]) : 'Google News';
+    const title = i.title.replace(new RegExp(`\\s*-\\s*${publisher.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`), '').trim();
+    return {
+      title, category, publisher, published: i.published, url: i.link,
+      source: publisher, confidence: 'Medium',
+      note: 'Public headline aggregated by Google News. Headline only, read the publisher for detail.',
+    };
+  }).filter((i) => withinDays(i.published, days));
+}
+
+async function themedNews(themes) {
+  const groups = await Promise.all(themes.map(async ([category, query]) => {
+    try { return await googleNews(query, category); } catch { return null; }
+  }));
+  const ok = groups.filter(Boolean).length;
+  if (!ok) throw new Error('All themed news queries failed');
+  const relevant = groups.filter(Boolean).flatMap((g) => dedupeSort(
+    g.filter((i) => /australi|aukus|canberra/i.test(i.title)), 45));
+  const items = dedupeSort(relevant, 160);
+  items._ok = ok;
+  items._themes = themes.length;
+  return items;
+}
+
+const INTERFERENCE_THEMES = [
+  ['foreign interference', '"foreign interference" Australia'],
+  ['transnational repression', '"transnational repression" Australia'],
+  ['disinformation', 'Australia election disinformation'],
+  ['inauthentic behaviour', '"influence operation" Australia'],
+];
+
+const RESEARCH_THEMES = [
+  ['research security', '"research security" Australia university'],
+  ['export controls', 'Australia "export controls" defence'],
+  ['critical minerals', 'Australia "critical minerals" agreement'],
+  ['critical tech', 'Australia "critical technology" research'],
+];
+
+// State media outlets with public RSS. Only items mentioning Australia in
+// the last 14 days are listed, and each outlet row shows how many items were
+// scanned and how fresh the feed is, so a stale feed reads as a gap.
+const STATE_MEDIA = [
+  ['Xinhua (China)', 'https://english.news.cn/rss/worldrss.xml', 'news.cn'],
+  ['CGTN (China)', 'https://www.cgtn.com/subscribe/rss/section/world.xml', 'cgtn.com'],
+  ['Global Times (China)', 'https://www.globaltimes.cn/rss/outbrain.xml', 'globaltimes.cn'],
+  ['China Daily (China)', null, 'chinadaily.com.cn'],
+  ['RT (Russia)', 'https://www.rt.com/rss/news/', 'rt.com'],
+  ['TASS (Russia)', 'https://tass.com/rss/v2.xml', 'tass.com'],
+  ['Sputnik (Russia)', 'https://sputnikglobe.com/export/rss2/archive/index.xml', 'sputnikglobe.com'],
+];
+
+const NARRATIVE_TOPICS = [
+  ['trade and economy', /trade|tariff|econom|export|import|market|investment|business/i],
+  ['defence and AUKUS', /defence|defense|military|aukus|submarine|navy|army|missile|warship/i],
+  ['China and Taiwan', /china|beijing|taiwan|hong kong|south china sea/i],
+  ['Pacific and region', /pacific|solomon|fiji|papua|vanuatu|tonga|samoa/i],
+  ['politics and elections', /election|prime minister|parliament|government|minister|vote/i],
+  ['technology', /technology|semiconductor|chip|artificial intelligence|\bai\b|cyber|5g|huawei/i],
+  ['energy and climate', /climate|energy|coal|gas|renewable|solar|emissions/i],
+  ['human rights', /human rights|uyghur|xinjiang|tibet|protest|detention/i],
+];
+
+async function stateMedia() {
+  // Two views per outlet: the direct RSS feed (scanned count and freshness,
+  // so a stale feed reads as a gap) and a site search of the outlet domain
+  // for Australia headlines from the last 90 days, because world feeds
+  // rarely carry the Australia items in their current window.
+  const outlets = await Promise.all(STATE_MEDIA.map(async ([name, feedUrl, domain]) => {
+    let scanned = 0, latestAt = null, error = null;
+    if (feedUrl) {
+      try {
+        const res = await fetchWithTimeout(feedUrl, 15000);
+        const items = parseRss(await res.text(), 120);
+        scanned = items.length;
+        const dated = items.filter((i) => !isNaN(Date.parse(i.published)));
+        if (dated.length) latestAt = new Date(Math.max(...dated.map((i) => Date.parse(i.published)))).toISOString();
+      } catch (err) { error = String(err.message || err); }
+    }
+    let mentions = [];
+    try {
+      const found = await googleNews(`site:${domain} Australia`, 'state media', 90);
+      mentions = dedupeSort(found
+        .filter((i) => /australi|aukus|canberra/i.test(i.title))
+        .map((i) => ({
+          ...i, publisher: name, source: name,
+          note: 'State media headline mentioning Australia, found by site search of the outlet domain. Listing shows what the outlet published, not whether the claim is true.',
+        })), 12);
+    } catch { /* mentions stay empty, outlet row still shows scan state */ }
+    return {
+      name, domain, scanned, latestAt,
+      stale: feedUrl ? (!latestAt || Date.now() - Date.parse(latestAt) > 14 * DAY) : null,
+      mentions, ...(error ? { error } : {}),
+    };
+  }));
+  if (!outlets.some((o) => o.scanned || o.mentions.length)) throw new Error('All state media sources failed');
+  const allMentions = dedupeSort(outlets.flatMap((o) => o.mentions), 80);
+  const topics = NARRATIVE_TOPICS.map(([topic, re]) => ({
+    topic, count: allMentions.filter((m) => re.test(m.title)).length,
+  })).filter((t) => t.count).sort((a, b) => b.count - a.count);
+  return { outlets, mentions: allMentions, topics };
+}
+
+// Coordinated inauthentic behaviour and influence operation reporting from
+// the platforms and researchers who publish it. Keyword filtered, and the
+// scanned count is shown so a quiet window reads as quiet, not broken.
+const CIB_FEEDS = [
+  ['Meta newsroom', 'https://about.fb.com/news/feed/'],
+  ['Microsoft Security blog', 'https://www.microsoft.com/en-us/security/blog/feed/'],
+  ['DFRLab (Atlantic Council)', 'https://dfrlab.org/feed/'],
+];
+const CIB_KEYWORDS = /coordinated inauthentic|influence operation|disinformation|foreign interference|inauthentic behavio|takedown/i;
+
+async function cibReports() {
+  const feeds = await Promise.all(CIB_FEEDS.map(async ([name, url]) => {
+    try {
+      const res = await fetchWithTimeout(url, 15000);
+      const items = parseRss(await res.text(), 60);
+      const matched = items
+        .filter((i) => CIB_KEYWORDS.test(`${i.title} ${i.summary}`))
+        .map((i) => ({
+          title: i.title, publisher: name, source: name, published: i.published,
+          url: i.link, confidence: 'High',
+          note: 'Published by the platform or research lab named. Attribution, if any, is theirs.',
+        }));
+      return { name, scanned: items.length, matched };
+    } catch (err) {
+      return { name, scanned: 0, matched: [], error: String(err.message || err) };
+    }
+  }));
+  if (!feeds.some((f) => f.scanned)) throw new Error('All inauthentic behaviour feeds failed');
+  return { feeds, items: dedupeSort(feeds.flatMap((f) => f.matched), 40) };
+}
+
+// Election integrity signals from the AEC media release index. Integrity
+// items are keyword matched against release titles; the full recent count
+// is shown alongside so the filter is transparent.
+const AEC_INTEGRITY = /unauthorised|misinformation|disinformation|taskforce|assurance|integrity|authorisation|signage|pamphlet|foreign|disclosure|trust|misleading|scam/i;
+
+async function aecReleases() {
+  const res = await fetchWithTimeout('https://www.aec.gov.au/media/media-releases.htm', 20000);
+  const html = await res.text();
+  const releases = [];
+  for (const m of html.matchAll(/href="(\/media\/\d{4}\/[^"]+\.htm)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const text = stripHtml(m[2]);
+    const dm = text.match(/^(.*?)\s*\[(\d{1,2} \w+ \d{4})\]\s*$/);
+    if (!dm) continue;
+    releases.push({
+      title: dm[1].trim(), published: dm[2],
+      url: `https://www.aec.gov.au${m[1]}`,
+      publisher: 'Australian Electoral Commission', source: 'AEC media releases',
+      confidence: 'High',
+    });
+  }
+  if (!releases.length) throw new Error('AEC media release index parsed to zero releases');
+  const sorted = dedupeSort(releases, 400);
+  return {
+    total: sorted.length,
+    latestAt: sorted[0] ? sorted[0].published : null,
+    integrity: sorted.filter((r) => AEC_INTEGRITY.test(r.title)).slice(0, 40),
+    recent: sorted.slice(0, 12),
+  };
+}
+
+// ASPI Strategist analysis, keyword matched to the research themes.
+async function aspiAnalysis() {
+  const res = await fetchWithTimeout('https://www.aspistrategist.org.au/feed/', 15000);
+  const items = parseRss(await res.text(), 100);
+  const matched = items
+    .filter((i) => /research security|export control|critical mineral|critical technolog|foreign interference|university|semiconductor|rare earth|lithium/i.test(`${i.title} ${i.summary}`))
+    .map((i) => ({
+      title: i.title, publisher: 'ASPI Strategist', source: 'ASPI Strategist',
+      published: i.published, url: i.link, confidence: 'Medium',
+      note: 'Think tank analysis, not an official finding.',
+    }));
+  return { scanned: items.length, items: dedupeSort(matched, 30) };
+}
+
+const MINERALS = [
+  ['lithium', /lithium/i], ['rare earths', /rare earth/i], ['nickel', /nickel/i],
+  ['cobalt', /cobalt/i], ['graphite', /graphite/i], ['vanadium', /vanadium/i],
+  ['copper', /copper/i], ['uranium', /uranium/i], ['gallium and germanium', /gallium|germanium/i],
+  ['antimony', /antimony/i], ['tungsten', /tungsten/i], ['manganese', /manganese/i],
+];
+
 async function collect() {
   const jobs = [
     ['US State Dept travel advisories', usAdvisories],
@@ -364,6 +588,12 @@ async function collect() {
     ['Official statements (PM + UN News)', statements],
     ['World Bank Pacific projects', worldBankPacific],
     ['Submarine cables (TeleGeography)', cables],
+    ['Interference news themes (Google News)', () => themedNews(INTERFERENCE_THEMES)],
+    ['State media feeds', stateMedia],
+    ['Inauthentic behaviour reports (Meta, Microsoft, DFRLab)', cibReports],
+    ['AEC media releases', aecReleases],
+    ['Research news themes (Google News)', () => themedNews(RESEARCH_THEMES)],
+    ['ASPI Strategist analysis', aspiAnalysis],
   ];
   const health = [];
   const results = await Promise.all(jobs.map(async ([name, fn]) => {
@@ -372,6 +602,9 @@ async function collect() {
       const value = await fn();
       const count = Array.isArray(value) ? value.length
         : value.counts ? Object.values(value.counts).reduce((a, b) => a + b, 0)
+        : value.mentions ? value.mentions.length
+        : value.integrity ? value.integrity.length
+        : value.items ? value.items.length
         : value._ok ?? 0;
       health.push({ name, status: 'live', count, latencyMs: Date.now() - t0, checkedAt: new Date().toISOString() });
       return value;
@@ -381,7 +614,8 @@ async function collect() {
     }
   }));
   for (const [name, note] of GAPS) health.push({ name, status: 'gap', count: 0, note });
-  const [us, fcdo, disasters, sanctions, stmts, wb, cableList] = results;
+  const [us, fcdo, disasters, sanctions, stmts, wb, cableList,
+    interferenceNews, stateMediaData, cib, aec, researchNews, aspi] = results;
 
   const usByName = {};
   for (const a of us || []) usByName[a.country.toLowerCase()] = a;
@@ -463,11 +697,36 @@ async function collect() {
       aiffp: AIFFP,
       disasters: pacificDisasters,
     },
+    interference: {
+      signals: interferenceNews || [],
+      stateMedia: stateMediaData || { outlets: [], mentions: [], topics: [] },
+      cib: cib || { feeds: [], items: [] },
+      election: aec || { total: 0, latestAt: null, integrity: [], recent: [] },
+    },
+    research: {
+      signals: researchNews || [],
+      aspi: aspi || { scanned: 0, items: [] },
+      minerals: MINERALS.map(([mineral, re]) => ({
+        mineral,
+        count: (researchNews || []).filter((i) => re.test(i.title)).length,
+      })).filter((m) => m.count).sort((a, b) => b.count - a.count),
+      mineralPartners: [
+        ['United States', /\bUS\b|united states|america|washington|trump/i],
+        ['European Union', /\bEU\b|europe/i],
+        ['Japan', /japan/i], ['India', /india/i], ['Canada', /canada/i],
+        ['United Kingdom', /\bUK\b|britain/i], ['South Korea', /korea/i],
+        ['China', /china|beijing/i],
+      ].map(([partner, re]) => ({
+        partner,
+        count: (researchNews || []).filter((i) => i.category === 'critical minerals' && re.test(i.title)).length,
+      })).filter((p) => p.count).sort((a, b) => b.count - a.count),
+    },
     health,
     notes: [
       'Signal intensity = volume/severity of official-source signals (advisories, sanctions listings, disaster alerts, statement mentions). It is not a threat judgement, and allies are scored on exactly the same basis as every other country — signals are signals.',
       'No attribution beyond what the cited official source states. Mention-matching is labelled Medium confidence; advisories, sanctions counts and GDACS alerts are High.',
       'Collated from public data only. With private or operational data feeds, the same engine would produce far stronger, earlier and more specific assessments.',
+      'Interference and research radars are aggregate only: public headlines and official releases grouped by theme, no private-person tracking, and no attribution beyond what the cited source states. Keyword topic counts show what is being published, not what is true.',
     ],
   };
 }

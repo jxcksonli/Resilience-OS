@@ -76,9 +76,9 @@
 
 <section id="tab-external" class="tab-page ext-page" hidden>
   <div class="soon-head">
-    <h2>External — country watch &amp; Pacific influence</h2>
-    <p>Public official sources only, every signal source-cited, timestamped and confidence-labelled. Allies are scored on exactly the same basis as every other country — signals are signals. Signal intensity measures how much official-source signal is moving; it is not a threat judgement, and nothing is attributed beyond what the cited source states.</p>
-    <p>Collated from public data alone — that is the point. With private or operational data feeds, the same engine would produce far stronger, earlier and more specific assessments.</p>
+    <h2>External: country watch, Pacific influence, interference and research</h2>
+    <p>Public sources only, every signal source-cited, timestamped and confidence-labelled. Allies are scored on exactly the same basis as every other country, signals are signals. Signal intensity measures how much official-source signal is moving; it is not a threat judgement, and nothing is attributed beyond what the cited source states.</p>
+    <p>Collated from public data alone, that is the point. With private or operational data feeds, the same engine would produce far stronger, earlier and more specific assessments.</p>
   </div>
   <section id="ext-kpis" class="ext-kpis"></section>
 
@@ -135,9 +135,78 @@
     </div>
   </div>
 
-  <div class="soon-grid">
-    <article class="panel soon-card"><h3>Foreign interference radar</h3><p>State-media narratives, coordinated inauthentic behaviour reports and election-integrity signals, aggregate only.</p><span class="soon-tag">Next push</span></article>
-    <article class="panel soon-card"><h3>Research &amp; critical tech</h3><p>University/defence research incidents, export-control cases and critical-minerals deals.</p><span class="soon-tag">Next push</span></article>
+  <div class="soon-head">
+    <h2>Foreign interference radar</h2>
+    <p>Aggregate public data only, no private-person tracking. State media headlines mentioning Australia, coordinated inauthentic behaviour reporting from the platforms and researchers who publish it, and election-integrity releases from the AEC. Keyword topic counts show what is being published, not what is true, and nothing is attributed beyond what the cited source states.</p>
+  </div>
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>Interference signals, last 180 days</h2><span class="src" id="fi-src">loading</span></div>
+      <div class="ext-controls">
+        <div class="tabs" id="fi-tabs">
+          <button data-fi-cat="all" class="active">All</button>
+          <button data-fi-cat="foreign interference">Foreign interference</button>
+          <button data-fi-cat="transnational repression">Transnational repression</button>
+          <button data-fi-cat="disinformation">Disinformation</button>
+          <button data-fi-cat="inauthentic behaviour">Inauthentic behaviour</button>
+        </div>
+        <input id="fi-search" type="search" placeholder="Search headline or publisher">
+      </div>
+      <div id="fi-signals" class="ext-list tall"><p class="muted">Loading interference signals</p></div>
+      <p class="muted small">Public headlines aggregated by Google News, filtered to headlines naming Australia, AUKUS or Canberra. Medium confidence: the headline was published, read the publisher for detail.</p>
+    </section>
+    <div class="col">
+      <section class="panel">
+        <div class="panel-head"><h2>State media narratives</h2><span class="src" id="fi-state-src">loading</span></div>
+        <div id="fi-state-topics"></div>
+        <div id="fi-state-outlets"></div>
+        <div id="fi-state-items" class="ext-list"><p class="muted">Loading state media</p></div>
+        <p class="muted small">Australia headlines from the last 90 days, found by site search of each outlet domain. Outlet rows show direct feed scan counts and freshness, so stale or silent feeds read as gaps, not as calm.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Election integrity, AEC</h2><span class="src" id="fi-aec-src">loading</span></div>
+        <div id="fi-aec" class="ext-list"><p class="muted">Loading AEC releases</p></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Inauthentic behaviour reports</h2><span class="src" id="fi-cib-src">loading</span></div>
+        <div id="fi-cib" class="ext-list"><p class="muted">Loading platform reporting</p></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="soon-head">
+    <h2>Research and critical tech watch</h2>
+    <p>University and defence research security, export-control cases and critical minerals deals, from public sources only. Headlines are grouped by theme with the publisher and date on every item, and think tank analysis is labelled as analysis, not as an official finding.</p>
+  </div>
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>Research signals, last 180 days</h2><span class="src" id="rt-src">loading</span></div>
+      <div class="ext-controls">
+        <div class="tabs" id="rt-tabs">
+          <button data-rt-cat="all" class="active">All</button>
+          <button data-rt-cat="research security">Research security</button>
+          <button data-rt-cat="export controls">Export controls</button>
+          <button data-rt-cat="critical minerals">Critical minerals</button>
+          <button data-rt-cat="critical tech">Critical tech</button>
+        </div>
+        <input id="rt-search" type="search" placeholder="Search headline or publisher">
+      </div>
+      <div id="rt-signals" class="ext-list tall"><p class="muted">Loading research signals</p></div>
+      <p class="muted small">Public headlines aggregated by Google News, filtered to headlines naming Australia, AUKUS or Canberra. Medium confidence, headline only.</p>
+    </section>
+    <div class="col">
+      <section class="panel">
+        <div class="panel-head"><h2>Critical minerals, deal geography</h2><span class="src">partner mentions in headlines</span></div>
+        <div id="rt-partners"></div>
+        <h4 class="mini-head">Minerals named in research headlines</h4>
+        <div id="rt-minerals"></div>
+        <p class="muted small">Keyword counts across the headlines on the left. A mention is a signal to read the source, not a measure of deal size.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>ASPI analysis</h2><span class="src" id="rt-aspi-src">loading</span></div>
+        <div id="rt-aspi" class="ext-list"><p class="muted">Loading analysis</p></div>
+      </section>
+    </div>
   </div>
 </section>
 

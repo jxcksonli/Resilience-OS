@@ -482,6 +482,10 @@ function renderExtKpis() {
     [p.cables.length, 'Pacific cables tracked'],
     [landings, 'cable landing points'],
     [p.aiffp.length, 'AIFFP investments listed'],
+    [(EXT.interference?.signals || []).length, 'interference signals'],
+    [(EXT.interference?.stateMedia?.mentions || []).length, 'state media AU headlines'],
+    [(EXT.interference?.election?.integrity || []).length, 'AEC integrity releases'],
+    [(EXT.research?.signals || []).length, 'research signals'],
     [`${EXT.health.filter((h) => h.status === 'live').length}/${EXT.health.length}`, 'external feeds live'],
   ];
   $('#ext-kpis').innerHTML = kpis.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
@@ -601,6 +605,81 @@ function initPacMap() {
     + '<span><i class="dot" style="background:#d29922"></i>GDACS Pacific alert</span>'
     + `<span>${EXT.pacific.cables.length} cables · routes © TeleGeography</span>`;
 }
+
+/* ---------- interference + research radars ---------- */
+let fiCat = 'all', rtCat = 'all';
+function signalItem(i) {
+  return `<div class="ext-item" onclick="window.open('${esc(i.url)}','_blank','noopener')">`
+    + (i.category ? `<span class="kind-tag">${esc(i.category)}</span> ` : '')
+    + `${esc(i.title)}<div class="meta">${esc(i.publisher || i.source)} · `
+    + `<span class="conf ${(i.confidence || '').toLowerCase()}">${esc(i.confidence || '')} confidence</span>`
+    + `${i.published ? ` · ${ago(i.published)}` : ''}</div></div>`;
+}
+function renderSignalList(elId, srcId, items, cat, query, emptyText) {
+  const q = (query || '').toLowerCase();
+  const rows = items.filter((i) => (cat === 'all' || i.category === cat)
+    && `${i.title} ${i.publisher}`.toLowerCase().includes(q));
+  $(srcId).textContent = `${rows.length} of ${items.length} signals`;
+  $(elId).innerHTML = rows.slice(0, 80).map(signalItem).join('')
+    || `<p class="muted">${emptyText}</p>`;
+}
+function topicBars(rows, labelKey, color) {
+  if (!rows.length) return '<p class="muted small">No keyword matches in the current window.</p>';
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  return rows.map((r) => `<div class="topic-row"><span class="t">${esc(r[labelKey])}</span>`
+    + `<div class="bar"><i style="width:${r.count / max * 100}%;background:${color}"></i></div>`
+    + `<span class="n">${r.count}</span></div>`).join('');
+}
+function renderRadars() {
+  const fi = EXT.interference || { signals: [], stateMedia: { outlets: [], mentions: [], topics: [] }, cib: { feeds: [], items: [] }, election: { integrity: [], total: 0 } };
+  const rt = EXT.research || { signals: [], aspi: { scanned: 0, items: [] }, minerals: [], mineralPartners: [] };
+  renderSignalList('#fi-signals', '#fi-src', fi.signals, fiCat, $('#fi-search').value,
+    'No interference signals match in the connected public feeds.');
+  renderSignalList('#rt-signals', '#rt-src', rt.signals, rtCat, $('#rt-search').value,
+    'No research signals match in the connected public feeds.');
+
+  const sm = fi.stateMedia;
+  $('#fi-state-src').textContent = `${sm.mentions.length} Australia headlines, 90 days`;
+  $('#fi-state-topics').innerHTML = '<h4 class="mini-head">Narrative topics in those headlines</h4>'
+    + topicBars(sm.topics, 'topic', '#bc8cff');
+  $('#fi-state-outlets').innerHTML = '<h4 class="mini-head">Outlets scanned</h4>' + sm.outlets.map((o) =>
+    `<div class="row"><span>${esc(o.name)}</span><span class="muted small">`
+    + `${o.mentions.length} Australia headlines · feed ${o.scanned ? `${o.scanned} items, latest ${o.latestAt ? ago(o.latestAt) : 'undated'}${o.stale ? ', stale' : ''}` : 'no direct feed, site search only'}`
+    + `${o.error ? ` · feed error ${esc(o.error)}` : ''}</span></div>`).join('');
+  $('#fi-state-items').innerHTML = '<h4 class="mini-head">Latest Australia headlines</h4>'
+    + (sm.mentions.slice(0, 40).map(signalItem).join('')
+      || '<p class="muted small">No state media Australia headlines found in the last 90 days.</p>');
+
+  const aec = fi.election;
+  $('#fi-aec-src').textContent = `${aec.integrity.length} integrity releases of ${aec.total} indexed`;
+  $('#fi-aec').innerHTML = aec.integrity.slice(0, 30).map(signalItem).join('')
+    || '<p class="muted small">No AEC integrity releases matched. See External feed health.</p>';
+
+  const cib = fi.cib;
+  $('#fi-cib-src').textContent = cib.feeds.map((f) => `${f.name.split(' ')[0]} ${f.matched.length}/${f.scanned}`).join(' · ');
+  $('#fi-cib').innerHTML = (cib.items.map(signalItem).join('')
+    || '<p class="muted small">No inauthentic behaviour items in the current feed windows.</p>')
+    + `<p class="muted small">Scanned: ${cib.feeds.map((f) => `${esc(f.name)} ${f.scanned} items, ${f.matched.length} matched`).join('; ')}. A quiet window is shown as quiet.</p>`;
+
+  $('#rt-partners').innerHTML = topicBars(rt.mineralPartners || [], 'partner', '#39c5cf');
+  $('#rt-minerals').innerHTML = topicBars(rt.minerals || [], 'mineral', '#d29922');
+  $('#rt-aspi-src').textContent = `${rt.aspi.items.length} matched of ${rt.aspi.scanned} scanned`;
+  $('#rt-aspi').innerHTML = rt.aspi.items.map(signalItem).join('')
+    || '<p class="muted small">No ASPI items matched the research themes in the current feed.</p>';
+}
+document.querySelectorAll('[data-fi-cat]').forEach((b) => b.addEventListener('click', () => {
+  fiCat = b.dataset.fiCat;
+  document.querySelectorAll('[data-fi-cat]').forEach((x) => x.classList.toggle('active', x === b));
+  if (EXT) renderRadars();
+}));
+document.querySelectorAll('[data-rt-cat]').forEach((b) => b.addEventListener('click', () => {
+  rtCat = b.dataset.rtCat;
+  document.querySelectorAll('[data-rt-cat]').forEach((x) => x.classList.toggle('active', x === b));
+  if (EXT) renderRadars();
+}));
+$('#fi-search').addEventListener('input', () => { if (EXT) renderRadars(); });
+$('#rt-search').addEventListener('input', () => { if (EXT) renderRadars(); });
+
 async function loadExternal() {
   if (EXT) { if (pacMap) setTimeout(() => pacMap.invalidateSize(), 50); return; }
   try {
@@ -612,7 +691,7 @@ async function loadExternal() {
     return;
   }
   renderExtKpis(); renderCountries(); renderProjects(); renderAiffp();
-  renderPacDisasters(); renderExtHealth(); initPacMap();
+  renderPacDisasters(); renderExtHealth(); renderRadars(); initPacMap();
   setTimeout(() => { if (pacMap) pacMap.invalidateSize(); }, 60);
 }
 document.querySelectorAll('[data-ext-group]').forEach((b) => b.addEventListener('click', () => {
