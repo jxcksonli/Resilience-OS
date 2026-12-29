@@ -210,13 +210,113 @@
   </div>
 </section>
 
-<section id="tab-cyber" class="tab-page soon-page" hidden>
-  <div class="soon-head"><h2>Cyber</h2><p>Coming in the next pushes, in its own tab so Overview stays readable. Public disclosures only — no leaked data.</p></div>
-  <div class="soon-grid">
-    <article class="panel soon-card"><h3>ASD advisories</h3><p>Australian Signals Directorate / ACSC advisories mapped to affected sectors.</p><span class="soon-tag">Next push</span></article>
-    <article class="panel soon-card"><h3>Exploited vulnerabilities</h3><p>Known-exploited flaws filtered to technology Australian government and critical infrastructure actually runs.</p><span class="soon-tag">Next push</span></article>
-    <article class="panel soon-card"><h3>Ransomware &amp; breaches</h3><p>Publicly disclosed Australian victims by sector, including retailer cyberattacks.</p><span class="soon-tag">Next push</span></article>
-    <article class="panel soon-card"><h3>Internet health</h3><p>BGP/DNS anomalies, undersea cable faults, major outages and GPS-jamming reports.</p><span class="soon-tag">Next push</span></article>
+<section id="tab-cyber" class="tab-page ext-page" hidden>
+  <div class="soon-head">
+    <h2>Cyber: advisories, exploited flaws, ransomware and internet health</h2>
+    <p>Defensive, public disclosures only. ASD ACSC advisories mapped to sectors, known-exploited vulnerabilities in technology Australian government, critical infrastructure and large retailers commonly run, publicly claimed Australian ransomware victims by sector with no leaked data shown or linked, and Australian internet health signals. Every item is source-cited and timestamped, and gaps are labelled instead of faked.</p>
+    <p>Collated from public data alone, that is the point. With private or operational data feeds, the same engine would produce far stronger, earlier and more specific assessments.</p>
+  </div>
+  <section id="cy-kpis" class="ext-kpis"></section>
+
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>ASD ACSC advisories</h2><span class="src" id="cy-adv-src">loading</span></div>
+      <div class="ext-controls">
+        <div class="tabs" id="cy-adv-tabs">
+          <button data-cy-adv="all" class="active">All</button>
+          <button data-cy-adv="alert">Alerts</button>
+          <button data-cy-adv="advisory">Advisories</button>
+        </div>
+        <input id="cy-adv-search" type="search" placeholder="Search advisory">
+      </div>
+      <div id="cy-advisories" class="ext-list tall"><p class="muted">Loading advisories</p></div>
+    </section>
+    <div class="col">
+      <section class="panel">
+        <div class="panel-head"><h2>Advisories by sector</h2><span class="src">keyword mapping</span></div>
+        <div id="cy-adv-sectors"></div>
+        <p class="muted small">Sector tags are keyword matches on the advisory title and summary, a reading aid rather than a finding about who is affected. Cross-sector means no single sector was named.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Cyber feed health</h2><span class="src" id="cy-health-src">loading</span></div>
+        <div id="cy-health"><p class="muted">Loading</p></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Known-exploited vulnerabilities, patch queue</h2><span class="src" id="cy-kev-src">loading</span></div>
+    <div class="ext-controls">
+      <div class="tabs" id="cy-kev-tabs">
+        <button data-cy-kev="all" class="active">All shown</button>
+        <button data-cy-kev="patch now">Patch now</button>
+        <button data-cy-kev="urgent">Urgent</button>
+        <button data-cy-kev="overdue">Past CISA due date</button>
+      </div>
+      <input id="cy-kev-search" type="search" placeholder="Search vendor, product or CVE">
+    </div>
+    <div id="cy-kev" class="ext-list tall"><p class="muted">Loading exploited vulnerabilities</p></div>
+    <p class="muted small">Source: CISA Known Exploited Vulnerabilities catalogue, filtered to the last 180 days and to vendors Australian government, critical infrastructure and large retailers commonly run. EPSS is the FIRST exploitation probability for the next 30 days. Inclusion means exploitation is known, not that any Australian system is compromised.</p>
+  </section>
+
+  <div class="soon-head">
+    <h2>Ransomware and breach board</h2>
+    <p>Australian organisations named on ransomware leak sites, aggregated by ransomware.live, plus publicly disclosed breach and retailer attack reporting. Names, claiming group, sector and date only. No leaked data, no leak site links, and a leak site claim is labelled as a claim, not a confirmed breach.</p>
+  </div>
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>Claimed Australian victims, last 12 months</h2><span class="src" id="cy-ransom-src">loading</span></div>
+      <div class="ext-controls">
+        <input id="cy-ransom-search" type="search" placeholder="Search organisation, group or sector">
+      </div>
+      <div id="cy-ransomware" class="ext-list tall"><p class="muted">Loading ransomware claims</p></div>
+    </section>
+    <div class="col">
+      <section class="panel">
+        <div class="panel-head"><h2>Claimed victims by sector</h2><span class="src">ransomware.live activity field</span></div>
+        <div id="cy-ransom-sectors"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Disclosed breaches and retailer attacks</h2><span class="src" id="cy-breach-src">loading</span></div>
+        <div class="ext-controls">
+          <div class="tabs" id="cy-breach-tabs">
+            <button data-cy-breach="all" class="active">All</button>
+            <button data-cy-breach="retail attack">Retail</button>
+            <button data-cy-breach="data breach">Data breach</button>
+            <button data-cy-breach="ransomware">Ransomware</button>
+            <button data-cy-breach="critical infrastructure">Critical infra</button>
+          </div>
+        </div>
+        <div id="cy-breaches" class="ext-list"><p class="muted">Loading breach reporting</p></div>
+        <p class="muted small">Public headlines aggregated by Google News. Medium confidence: the headline was published, read the publisher for what was actually disclosed.</p>
+      </section>
+    </div>
+  </div>
+
+  <div class="soon-head">
+    <h2>Internet health</h2>
+    <p>Australian outage events measured by IODA at Georgia Tech across BGP, active probing and telescope data, plus public reporting on submarine cable faults, major carrier outages, GPS jamming and BGP or DNS incidents. Cloudflare Radar and GPSJam need an account token or publish no data API, so those gaps are labelled in feed health rather than filled with guesses.</p>
+  </div>
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>Australian network outage events, last 14 days</h2><span class="src" id="cy-ioda-src">loading</span></div>
+      <div id="cy-ioda" class="ext-list tall"><p class="muted">Loading IODA events</p></div>
+      <p class="muted small">Ranked by IODA event score, which grows with size and duration. A long event on a small network is not a national outage, read the network name and datasource before drawing conclusions.</p>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Cable, outage and GPS reporting</h2><span class="src" id="cy-inet-src">loading</span></div>
+      <div class="ext-controls">
+        <div class="tabs" id="cy-inet-tabs">
+          <button data-cy-inet="all" class="active">All</button>
+          <button data-cy-inet="cable fault">Cable faults</button>
+          <button data-cy-inet="major outage">Major outages</button>
+          <button data-cy-inet="GPS jamming">GPS jamming</button>
+          <button data-cy-inet="BGP or DNS">BGP or DNS</button>
+        </div>
+      </div>
+      <div id="cy-internet-news" class="ext-list tall"><p class="muted">Loading internet health reporting</p></div>
+      <p class="muted small">Public headlines aggregated by Google News, last 180 days. Medium confidence, headline only.</p>
+    </section>
   </div>
 </section>
 

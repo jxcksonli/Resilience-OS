@@ -707,6 +707,129 @@ document.querySelectorAll('[data-ext-kind]').forEach((b) => b.addEventListener('
 $('#ext-search').addEventListener('input', () => { if (EXT) renderCountries(); });
 $('#ext-proj-search').addEventListener('input', () => { if (EXT) renderProjects(); });
 
+
+/* ---------- cyber tab ---------- */
+let CY = null, cyAdv = 'all', cyKev = 'all', cyBreach = 'all', cyInet = 'all';
+function cyMeta(i) {
+  return `<div class="meta">${esc(i.publisher || i.source)} · `
+    + `<span class="conf ${(i.confidence || '').toLowerCase()}">${esc(i.confidence || '')} confidence</span>`
+    + `${i.published ? ` · ${ago(i.published)}` : ''}</div>`;
+}
+function renderCyKpis() {
+  const m = CY.kevMeta || {};
+  const kpis = [
+    [CY.advisories.length, 'ACSC advisories shown'],
+    [CY.kev.length, 'exploited flaws in patch queue'],
+    [m.overdue ?? '—', 'past CISA due date'],
+    [m.ransomwareKnown ?? '—', 'known ransomware use'],
+    [fmt(m.catalogueCount), 'full CISA catalogue'],
+    [CY.ransomware.length, 'claimed AU victims, 12m'],
+    [CY.ransomwareGroups, 'claiming groups'],
+    [(CY.ransomwareSectors[0] || {}).sector || '—', 'most claimed sector'],
+    [CY.breaches.length, 'breach headlines'],
+    [fmt(CY.internet.eventTotal), 'IODA AU events, 14d'],
+    [CY.internet.news.length, 'cable, outage, GPS reports'],
+    [`${CY.health.filter((h) => h.status === 'live').length}/${CY.health.length}`, 'cyber feeds live'],
+  ];
+  $('#cy-kpis').innerHTML = kpis.map(([v, l]) => `<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join('');
+}
+function renderCyAdvisories() {
+  const q = ($('#cy-adv-search').value || '').toLowerCase();
+  const rows = CY.advisories.filter((i) => (cyAdv === 'all' || i.kind === cyAdv)
+    && i.title.toLowerCase().includes(q));
+  $('#cy-adv-src').textContent = `${rows.length} of ${CY.advisories.length} · `
+    + (CY.advisoryMode === 'direct' ? 'cyber.gov.au direct feed' : CY.advisoryMode === 'site-search' ? 'cyber.gov.au via site search, direct feed unreachable' : 'no advisory feed responding');
+  $('#cy-advisories').innerHTML = rows.slice(0, 80).map((i) =>
+    `<div class="ext-item" onclick="window.open('${esc(i.url)}','_blank','noopener')">`
+    + `<span class="sev ${i.kind === 'alert' ? 'emergency' : 'advice'}">${esc(i.kind)}</span> ${esc(i.title)}`
+    + (i.sectors ? `<div>${i.sectors.map((x) => `<span class="kind-tag">${esc(x)}</span>`).join(' ')}</div>` : '')
+    + (i.summary ? `<div class="small muted">${esc(i.summary)}</div>` : '')
+    + cyMeta(i) + '</div>').join('')
+    || '<p class="muted">No advisories match. If the ACSC feed is down, cyber feed health says so plainly.</p>';
+  $('#cy-adv-sectors').innerHTML = topicBars(CY.advisorySectors, 'sector', '#f85149');
+}
+function renderCyKev() {
+  const q = ($('#cy-kev-search').value || '').toLowerCase();
+  const rows = CY.kev.filter((i) => (cyKev === 'all' || i.urgency === cyKev || (cyKev === 'overdue' && i.overdue))
+    && `${i.vendor} ${i.product} ${i.cve} ${i.title}`.toLowerCase().includes(q));
+  const m = CY.kevMeta || {};
+  $('#cy-kev-src').textContent = `${rows.length} of ${CY.kev.length} shown · catalogue ${m.catalogueVersion || ''}, ${m.recentCount ?? ''} added in 180 days before vendor filter`;
+  $('#cy-kev').innerHTML = rows.slice(0, 90).map((i) =>
+    `<div class="ext-item" onclick="window.open('${esc(i.url)}','_blank','noopener')">`
+    + `<span class="sev ${i.urgency === 'patch now' ? 'emergency' : i.urgency === 'urgent' ? 'warning' : 'advice'}">${esc(i.urgency)}</span> `
+    + `<b>${esc(i.vendor)} ${esc(i.product)}</b> · ${esc(i.cve)}`
+    + `<div class="small">${esc(i.title)}</div>`
+    + `<div class="meta">added ${esc(i.added)} · CISA due ${esc(i.due)}${i.overdue ? ', past due' : ''}`
+    + `${i.ransomware ? ' · known ransomware use' : ''}`
+    + `${i.epss != null ? ` · EPSS ${(i.epss * 100).toFixed(1)}% (${Math.round(i.epssPercentile * 100)}th percentile, ${esc(i.epssDate)})` : ' · EPSS unavailable'}`
+    + ` · ${esc(i.source)}</div></div>`).join('')
+    || '<p class="muted">No exploited vulnerabilities match.</p>';
+}
+function renderCyRansomware() {
+  const q = ($('#cy-ransom-search').value || '').toLowerCase();
+  const rows = CY.ransomware.filter((i) => `${i.title} ${i.group} ${i.sector}`.toLowerCase().includes(q));
+  $('#cy-ransom-src').textContent = `${rows.length} of ${CY.ransomware.length} claimed · ${CY.ransomwareGroups} groups`;
+  $('#cy-ransomware').innerHTML = rows.slice(0, 120).map((i) =>
+    `<div class="ext-item"><span class="kind-tag">${esc(i.sector)}</span> <b>${esc(i.title)}</b>`
+    + `<div class="meta">claimed by ${esc(i.group)} · ${ago(i.published)} · ${esc(i.source)} · `
+    + `<span class="conf medium">claim, not confirmed</span></div></div>`).join('')
+    || '<p class="muted">No claimed Australian victims match.</p>';
+  $('#cy-ransom-sectors').innerHTML = topicBars(CY.ransomwareSectors.slice(0, 14), 'sector', '#d29922')
+    + '<p class="muted small">Sector is the activity field ransomware.live records for each listing. Counts measure leak site claims, not confirmed breaches, and small organisations are claimed far more often than they are reported.</p>';
+}
+function renderCyBreaches() {
+  const rows = CY.breaches.filter((i) => cyBreach === 'all' || i.category === cyBreach);
+  $('#cy-breach-src').textContent = `${rows.length} of ${CY.breaches.length} headlines, 180 days`;
+  $('#cy-breaches').innerHTML = rows.slice(0, 60).map(signalItem).join('')
+    || '<p class="muted">No breach headlines in this category.</p>';
+}
+function renderCyInternet() {
+  const ev = CY.internet.events;
+  const by = Object.entries(CY.internet.bySource).map(([k, v]) => `${k} ${v}`).join(' · ');
+  $('#cy-ioda-src').textContent = `${fmt(CY.internet.eventTotal)} events returned · ${by}`;
+  $('#cy-ioda').innerHTML = ev.slice(0, 60).map((e) =>
+    `<div class="ext-item"><span class="kind-tag">${esc(e.datasource)}</span> <b>${esc(e.network)}</b>`
+    + `<div class="meta">started ${ago(e.start)} · duration ${e.durationHours}h · IODA score ${fmt(e.score)}`
+    + `${e.ongoing ? ' · still open in window' : ''} · ${esc(e.source)}</div></div>`).join('')
+    || '<p class="muted">No IODA events returned for Australian networks in the last 14 days. A quiet window is shown as quiet.</p>';
+  const rows = CY.internet.news.filter((i) => cyInet === 'all' || i.category === cyInet);
+  $('#cy-inet-src').textContent = `${rows.length} of ${CY.internet.news.length} headlines, 180 days`;
+  $('#cy-internet-news').innerHTML = rows.slice(0, 80).map(signalItem).join('')
+    || '<p class="muted">No reporting in this category in the current window.</p>';
+}
+function renderCyHealth() {
+  $('#cy-health-src').textContent = `checked ${new Date(CY.generatedAt).toLocaleTimeString('en-AU')}`;
+  $('#cy-health').innerHTML = CY.health.map((h) =>
+    `<div class="row"><span>${esc(h.name)}</span><span class="health-${h.status}">${h.status === 'live' ? `● live · ${fmt(h.count)}` : h.status === 'gap' ? '○ gap' : '● error'}</span></div>`
+    + (h.note || h.error ? `<div class="muted small">${esc(h.note || h.error)}</div>` : '')).join('')
+    + CY.notes.map((n) => `<p class="muted small">${esc(n)}</p>`).join('');
+}
+async function loadCyber() {
+  if (CY) return;
+  try {
+    const res = await fetch('/api/cyber');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    CY = await res.json();
+  } catch (err) {
+    $('#cy-advisories').innerHTML = `<p class="muted">Cyber data endpoint unavailable (${esc(err.message)}). Panels will populate when /api/cyber responds.</p>`;
+    return;
+  }
+  renderCyKpis(); renderCyAdvisories(); renderCyKev(); renderCyRansomware();
+  renderCyBreaches(); renderCyInternet(); renderCyHealth();
+}
+[['data-cy-adv', (v) => { cyAdv = v; renderCyAdvisories(); }],
+ ['data-cy-kev', (v) => { cyKev = v; renderCyKev(); }],
+ ['data-cy-breach', (v) => { cyBreach = v; renderCyBreaches(); }],
+ ['data-cy-inet', (v) => { cyInet = v; renderCyInternet(); }]].forEach(([attr, fn]) => {
+  document.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll(`[${attr}]`).forEach((x) => x.classList.toggle('active', x === b));
+    if (CY) fn(b.getAttribute(attr));
+  }));
+});
+$('#cy-adv-search').addEventListener('input', () => { if (CY) renderCyAdvisories(); });
+$('#cy-kev-search').addEventListener('input', () => { if (CY) renderCyKev(); });
+$('#cy-ransom-search').addEventListener('input', () => { if (CY) renderCyRansomware(); });
+
 /* ---------- boot ---------- */
 async function load() {
   try {
@@ -731,6 +854,7 @@ document.querySelectorAll('[data-top-tab]').forEach((b) => b.addEventListener('c
     document.querySelector(`#tab-${name}`).hidden = name !== b.dataset.topTab;
   if (b.dataset.topTab === 'overview' && map) setTimeout(() => { map.invalidateSize(); if (DATA) renderChart(stateSignals()); }, 50);
   if (b.dataset.topTab === 'external') loadExternal();
+  if (b.dataset.topTab === 'cyber') loadCyber();
 }));
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
   view = b.dataset.view;
