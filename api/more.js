@@ -327,7 +327,7 @@ const DEBRIS_GROUPS = [
 
 async function celestrakGroup(group) {
   const res = await fetchWithTimeout(
-    `https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=json`, 12000, 1);
+    `https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=json`, 20000, 1);
   const rows = await res.json();
   if (!Array.isArray(rows)) throw new Error(`CelesTrak ${group} did not return a list`);
   return rows.map((r) => ({
@@ -397,7 +397,7 @@ async function satelliteLayer() {
 async function debrisCounts() {
   const rows = await Promise.all(DEBRIS_GROUPS.map(async ([group, label]) => {
     const res = await fetchWithTimeout(
-      `https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=json`, 12000, 1);
+      `https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=json`, 20000, 1);
     const d = await res.json();
     if (!Array.isArray(d)) throw new Error(`${group} did not return a list`);
     return { group, label, tracked: d.length, source: 'CelesTrak GP data' };
