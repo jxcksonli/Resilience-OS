@@ -137,7 +137,15 @@ async function officialSiteSearch(sites, days = 365) {
       const items = await googleNews(query, label, days);
       return items
         .filter((i) => {
-          try { return new URL(i.url).hostname.endsWith(domain); } catch { return false; }
+          try {
+            const host = new URL(i.url).hostname;
+            if (host.endsWith(domain)) return true;
+            // Google News links are opaque redirects, so trust the
+            // publisher the feed names for the site search result.
+            const pub = String(i.publisher || '').toLowerCase();
+            return host === 'news.google.com'
+              && (pub.includes(domain.split('.')[0]) || label.toLowerCase().includes(pub) && pub.length > 3);
+          } catch { return false; }
         })
         .filter((i) => !titleFilter || titleFilter.test(i.title))
         .map((i) => ({
@@ -212,7 +220,10 @@ function lossFigures(items) {
     if (amount < 10000) continue;
     out.push({ ...i, amount, amountText: m[0].trim() });
   }
-  return out.sort((a, b) => b.amount - a.amount).slice(0, 30);
+  const seenAmounts = new Set();
+  return out.sort((a, b) => b.amount - a.amount)
+    .filter((i) => { if (seenAmounts.has(i.amount)) return false; seenAmounts.add(i.amount); return true; })
+    .slice(0, 30);
 }
 
 /* ---------------- space layer ---------------- */
@@ -471,8 +482,11 @@ const BIO_THEMES = [
   ['plant and invertebrate pests', 'Australia red imported fire ant', /fire ant|pest/i],
   ['plant and invertebrate pests', 'Australia fruit fly incursion', /fruit fly|pest|incursion/i],
   ['border biosecurity', 'Australia biosecurity border interception', /biosecurity|seiz|intercept|import|border|quarantine/i],
+  ['border biosecurity', 'Australia biosecurity imports seized airport', /biosecurity|seiz|intercept|import|border|quarantine|airport/i],
   ['supply chain', 'Australia port congestion shipping', /port|shipping|container|freight/i],
   ['supply chain', 'Australia fuel supply diesel', /fuel|diesel|supply|stockpile/i],
+  ['supply chain', 'Australia fertiliser supply imports', /fertiliser|fertilizer|supply|import/i],
+  ['supply chain', 'Australia food supply imports supermarket', /food|grocery|supermarket|supply|import/i],
 ];
 
 const BIO_OFFICIAL = [
@@ -664,7 +678,7 @@ async function collect() {
 module.exports = async (req, res) => {
   try {
     const snapshot = await collect();
-    res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=1800');
+    res.setHeader('Cache-Control', 's-maxage=1800, stale-while-revalidate=900');
     res.setHeader('Content-Type', 'application/json');
     res.statusCode = 200; res.end(JSON.stringify(snapshot));
   } catch (err) {
