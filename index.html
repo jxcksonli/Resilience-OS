@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Resilience OS — Australia, live</title>
-<meta name="description" content="Resilience OS — Australia OSINT intelligence surface: live hazards, BOM warnings, fire extents, foreign interference, cyber threats and cascading risk correlated from public data.">
+<title>Resilience OS, Australia live</title>
+<meta name="description" content="Resilience OS, Australia OSINT intelligence surface: live hazards, BOM warnings, fire extents, foreign interference, cyber threats, scams, space, biosecurity and cascading risk correlated from public data.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -62,7 +62,7 @@
     <div class="panel-head"><h2>Live feed</h2>
       <div class="tabs"><button data-tab="incidents" class="active">Incidents</button><button data-tab="fires">Fires</button><button data-tab="warnings">Warnings</button><button data-tab="extents">Extents</button><button data-tab="news">News</button></div>
     </div>
-    <input id="search" type="search" placeholder="Command search — place, incident, port, hospital…">
+    <input id="search" type="search" placeholder="Command search, place, incident, port, hospital…">
     <div id="feed"></div>
   </section>
 
@@ -94,18 +94,18 @@
       <input id="ext-search" type="search" placeholder="Search country…">
     </div>
     <div id="ext-countries" class="country-grid"><p class="muted">Loading country watch…</p></div>
-    <p class="muted small">Sources: US Department of State travel advisories · UK FCDO travel advice (GOV.UK) · UN Security Council consolidated sanctions list · GDACS (UN / European Commission) · Australian PM media releases · UN News. Click a card for every signal. Smartraveller/DFAT levels are not connected — see External feed health.</p>
+    <p class="muted small">Sources: US Department of State travel advisories · UK FCDO travel advice (GOV.UK) · UN Security Council consolidated sanctions list · GDACS (UN / European Commission) · Australian PM media releases · UN News. Click a card for every signal. Smartraveller/DFAT levels are not connected, see External feed health.</p>
   </section>
 
   <section class="panel">
     <div class="panel-head"><h2>Pacific influence map</h2><span class="src">cables · landing points · disaster alerts</span></div>
     <div id="pac-map-wrap"><div id="pac-map"></div><div id="pac-legend"></div></div>
-    <div class="panel-foot">Cable routes, owners and landing points: TeleGeography Submarine Cable Map. Disaster alerts: GDACS. Project markers are not plotted — World Bank/AIFFP records publish no coordinates, so projects are listed below rather than placed at invented locations.</div>
+    <div class="panel-foot">Cable routes, owners and landing points: TeleGeography Submarine Cable Map. Disaster alerts: GDACS. Project markers are not plotted, World Bank/AIFFP records publish no coordinates, so projects are listed below rather than placed at invented locations.</div>
   </section>
 
   <div class="ext-two">
     <section class="panel">
-      <div class="panel-head"><h2>Who is building what — Pacific projects</h2><span class="src" id="ext-proj-src">World Bank active portfolio</span></div>
+      <div class="panel-head"><h2>Who is building what, Pacific projects</h2><span class="src" id="ext-proj-src">World Bank active portfolio</span></div>
       <div class="ext-controls">
         <div class="tabs" id="ext-kind-tabs">
           <button data-ext-kind="all" class="active">All</button>
@@ -121,7 +121,7 @@
     </section>
     <div class="col">
       <section class="panel">
-        <div class="panel-head"><h2>Australia in the Pacific — AIFFP</h2><span class="src">aiffp.gov.au · checked 28 Dec 2026</span></div>
+        <div class="panel-head"><h2>Australia in the Pacific, AIFFP</h2><span class="src">aiffp.gov.au · checked 28 Dec 2026</span></div>
         <div id="ext-aiffp" class="ext-list"><p class="muted">Loading…</p></div>
       </section>
       <section class="panel">
@@ -320,12 +320,145 @@
   </div>
 </section>
 
-<section id="tab-more" class="tab-page soon-page" hidden>
-  <div class="soon-head"><h2>More layers</h2><p>Coming in the next pushes. Everything collated from public sources; gaps labelled, never faked.</p></div>
-  <div class="soon-grid">
-    <article class="panel soon-card"><h3>Scam radar</h3><p>ACCC/Scamwatch losses and investment-scam trends. No crypto.</p><span class="soon-tag">Next push</span></article>
-    <article class="panel soon-card"><h3>Space layer</h3><p>Satellite passes over Australia, launches, debris conjunctions and space weather.</p><span class="soon-tag">Next push</span></article>
-    <article class="panel soon-card"><h3>Biosecurity &amp; supply chain</h3><p>Pest/disease incursions, port congestion and fuel/food dependency chokepoints.</p><span class="soon-tag">Next push</span></article>
+<section id="tab-more" class="tab-page ext-page" hidden>
+  <div class="soon-head">
+    <h2>More: scam radar, space, biosecurity and supply chain</h2>
+    <p>Three more layers from public sources only, every item source-cited, timestamped and confidence-labelled. Scam losses are as reported in the cited headline, satellite passes are approximate from public orbital elements, and port figures are daily AIS aggregates. Gaps are labelled, never faked.</p>
+    <p>Collated from public data alone, that is the point. With private or operational data feeds, the same engine would produce far stronger, earlier and more specific assessments.</p>
+  </div>
+  <section id="mo-kpis" class="ext-kpis"></section>
+
+  <div class="soon-head">
+    <h2>Scam radar</h2>
+    <p>Investment, impersonation, romance, job, shopping, toll, tax and superannuation scams hurting Australians, plus official warnings and AUSTRAC actions. Scamwatch and ACCC statistics pages refuse automated fetch, so official releases come from site search of each agency domain and are labelled that way.</p>
+  </div>
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>Scam signals, last 180 days</h2><span class="src" id="mo-scam-src">loading</span></div>
+      <div class="ext-controls">
+        <div class="tabs" id="mo-scam-tabs">
+          <button data-mo-scam="all" class="active">All</button>
+          <button data-mo-scam="investment">Investment</button>
+          <button data-mo-scam="impersonation">Impersonation</button>
+          <button data-mo-scam="romance and job">Romance and job</button>
+          <button data-mo-scam="shopping, tolls and tax">Shopping, tolls, tax</button>
+          <button data-mo-scam="enforcement">Enforcement</button>
+        </div>
+        <input id="mo-scam-search" type="search" placeholder="Search headline or publisher">
+      </div>
+      <div id="mo-scam-signals" class="ext-list tall"><p class="muted">Loading scam signals</p></div>
+      <p class="muted small">Public headlines aggregated by Google News, with Bing News as fallback. Medium confidence: the headline was published, read the publisher for detail.</p>
+    </section>
+    <div class="col">
+      <section class="panel">
+        <div class="panel-head"><h2>Scam types in headlines</h2><span class="src">keyword counts</span></div>
+        <div id="mo-scam-types"></div>
+        <p class="muted small">Keyword matches across scam headlines and official releases. A mention count shows what is being reported, not total losses by type.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Reported loss figures</h2><span class="src">as named in headlines</span></div>
+        <div id="mo-scam-losses" class="ext-list"><p class="muted">Loading loss figures</p></div>
+        <p class="muted small">Dollar figures extracted from the cited headlines, largest first. These are reported figures for specific scams or periods, not an official running total.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>More feed health</h2><span class="src" id="mo-health-src">loading</span></div>
+        <div id="mo-health"><p class="muted">Loading</p></div>
+      </section>
+    </div>
+  </div>
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>Official scam warnings and releases</h2><span class="src" id="mo-official-src">loading</span></div>
+      <div id="mo-official" class="ext-list tall"><p class="muted">Loading official releases</p></div>
+      <p class="muted small">Scamwatch, ACCC, AUSTRAC, ASIC and Moneysmart, found by site search of each agency domain. Read the agency page for the full release.</p>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>AUSTRAC actions</h2><span class="src" id="mo-austrac-src">loading</span></div>
+      <div id="mo-austrac" class="ext-list tall"><p class="muted">Loading AUSTRAC actions</p></div>
+      <p class="muted small">Enforcement, penalties, infringement notices and scam warnings naming AUSTRAC, from the same site search. An action against a reporting entity is not a finding about its customers.</p>
+    </section>
+  </div>
+
+  <div class="soon-head">
+    <h2>Space layer</h2>
+    <p>What is passing over Australia in the next 24 hours, upcoming launches, tracked debris from the major breakup events, and space weather from the Bureau of Meteorology and NOAA. Passes are propagated from public orbital elements (CelesTrak GP data, with a public TLE mirror if CelesTrak is unreachable) and can be out by a few minutes. Conjunction warnings need a Space-Track account, so that gap is labelled instead of guessed.</p>
+  </div>
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>Satellite passes over Australian cities, next 24 hours</h2><span class="src" id="mo-pass-src">loading</span></div>
+      <div id="mo-passes" class="ext-list tall"><p class="muted">Loading passes</p></div>
+      <p class="muted small">Low orbit satellites peaking above 10 degrees elevation over a capital or major city, earliest first. Approximate timing from mean orbital elements, two-body propagation.</p>
+    </section>
+    <div class="col">
+      <section class="panel">
+        <div class="panel-head"><h2>Overhead now</h2><span class="src" id="mo-overhead-src">loading</span></div>
+        <div id="mo-overhead" class="ext-list"><p class="muted">Loading overhead satellites</p></div>
+        <p class="muted small">Tracked satellites whose sub-satellite point is inside the Australian bounding box right now, geostationary weather satellites included.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Tracked debris by breakup event</h2><span class="src">CelesTrak catalogue counts</span></div>
+        <div id="mo-debris"><p class="muted">Loading debris counts</p></div>
+        <p class="muted small">Objects still tracked from each breakup or collision. Counts fall as debris re-enters, and small fragments below tracking size are not counted.</p>
+      </section>
+    </div>
+  </div>
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>Upcoming launches</h2><span class="src" id="mo-launch-src">loading</span></div>
+      <div id="mo-launches" class="ext-list tall"><p class="muted">Loading launches</p></div>
+      <p class="muted small">Next scheduled launches worldwide from RocketLaunch.Live, Australian launch sites flagged. Dates are NET, no earlier than, and slip often.</p>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Space weather</h2><span class="src" id="mo-weather-src">loading</span></div>
+      <div id="mo-space-weather"><p class="muted">Loading space weather</p></div>
+      <p class="muted small">Planetary K index from NOAA, 3-hourly. Kp 5 is a G1 geomagnetic storm, Kp 6 is G2, and so on. Australian forecast summary from the Bureau of Meteorology.</p>
+    </section>
+  </div>
+
+  <div class="soon-head">
+    <h2>Biosecurity and supply chain</h2>
+    <p>Pest and disease incursions, border interceptions, Australian port activity and the maritime chokepoints Australian trade depends on. Port and chokepoint figures are IMF PortWatch daily AIS aggregates, last 7 days against the prior 28 day average, so a change is a signal to investigate rather than proof of congestion.</p>
+  </div>
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>Biosecurity and supply signals, last 180 days</h2><span class="src" id="mo-bio-src">loading</span></div>
+      <div class="ext-controls">
+        <div class="tabs" id="mo-bio-tabs">
+          <button data-mo-bio="all" class="active">All</button>
+          <button data-mo-bio="animal disease">Animal disease</button>
+          <button data-mo-bio="plant and invertebrate pests">Plant pests</button>
+          <button data-mo-bio="border biosecurity">Border</button>
+          <button data-mo-bio="supply chain">Supply chain</button>
+        </div>
+        <input id="mo-bio-search" type="search" placeholder="Search headline or publisher">
+      </div>
+      <div id="mo-bio-signals" class="ext-list tall"><p class="muted">Loading biosecurity signals</p></div>
+      <p class="muted small">Public headlines aggregated by Google News, with Bing News as fallback. Medium confidence, headline only.</p>
+    </section>
+    <div class="col">
+      <section class="panel">
+        <div class="panel-head"><h2>Dependency chokepoints in headlines</h2><span class="src">keyword counts</span></div>
+        <div id="mo-dependency"></div>
+        <p class="muted small">Fuel, fertiliser, food, shipping route and stockpile mentions across the supply headlines. Reporting volume, not a measure of stock levels.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Official biosecurity releases</h2><span class="src" id="mo-bio-official-src">loading</span></div>
+        <div id="mo-bio-official" class="ext-list"><p class="muted">Loading official releases</p></div>
+        <p class="muted small">Department of Agriculture, Fisheries and Forestry, Animal Health Australia and Plant Health Australia, by site search.</p>
+      </section>
+    </div>
+  </div>
+  <div class="ext-two">
+    <section class="panel">
+      <div class="panel-head"><h2>Australian ports, daily activity</h2><span class="src" id="mo-ports-src">loading</span></div>
+      <div id="mo-ports" class="ext-list tall"><p class="muted">Loading port activity</p></div>
+      <p class="muted small">IMF PortWatch AIS aggregates. Port calls and trade volume measures are daily averages, last 7 days, with change against the prior 28 days. Volume is shown in the units PortWatch publishes.</p>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Maritime chokepoints</h2><span class="src" id="mo-chokes-src">loading</span></div>
+      <div id="mo-chokepoints" class="ext-list tall"><p class="muted">Loading chokepoints</p></div>
+      <p class="muted small">Daily transits through the straits and canals Australian trade passes through, IMF PortWatch. A sustained drop can mean rerouting, weather, or a closure worth checking.</p>
+    </section>
   </div>
 </section>
 

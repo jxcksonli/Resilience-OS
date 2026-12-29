@@ -830,6 +830,152 @@ $('#cy-adv-search').addEventListener('input', () => { if (CY) renderCyAdvisories
 $('#cy-kev-search').addEventListener('input', () => { if (CY) renderCyKev(); });
 $('#cy-ransom-search').addEventListener('input', () => { if (CY) renderCyRansomware(); });
 
+
+/* ---------- more tab: scam, space, biosecurity ---------- */
+let MO = null, moScam = 'all', moBio = 'all';
+function pctText(v) {
+  if (v == null) return 'no prior baseline';
+  return `${v > 0 ? '+' : ''}${v}% vs prior 28d`;
+}
+function renderMoKpis() {
+  const w = MO.space.weather;
+  const kpis = [
+    [MO.scam.signals.length, 'scam signals, 180d'],
+    [MO.scam.official.length, 'official scam releases'],
+    [MO.scam.austrac.length, 'AUSTRAC actions'],
+    [MO.scam.losses.length ? MO.scam.losses[0].amountText : '—', 'largest reported loss figure'],
+    [MO.space.tracked, 'satellites tracked'],
+    [MO.space.passes.length, 'passes over AU cities, 24h'],
+    [MO.space.overhead.length, 'overhead now'],
+    [MO.space.launches.length, 'upcoming launches shown'],
+    [w ? w.latest.kp : '—', 'planetary Kp now'],
+    [w ? w.max24 : '—', 'Kp max, 24h'],
+    [MO.bio.signals.length, 'biosecurity signals, 180d'],
+    [MO.bio.ports.length, 'Australian ports tracked'],
+    [MO.bio.chokepoints.length, 'chokepoints shown'],
+    [`${MO.health.filter((h) => h.status === 'live').length}/${MO.health.length}`, 'more feeds live'],
+  ];
+  $('#mo-kpis').innerHTML = kpis.map(([v, l]) => `<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join('');
+}
+function renderMoScam() {
+  const q = ($('#mo-scam-search').value || '').toLowerCase();
+  const rows = MO.scam.signals.filter((i) => (moScam === 'all' || i.category === moScam)
+    && `${i.title} ${i.publisher}`.toLowerCase().includes(q));
+  $('#mo-scam-src').textContent = `${rows.length} of ${MO.scam.signals.length} signals`;
+  $('#mo-scam-signals').innerHTML = rows.slice(0, 100).map(signalItem).join('')
+    || '<p class="muted">No scam signals match in the connected public feeds.</p>';
+  $('#mo-scam-types').innerHTML = topicBars(MO.scam.types, 'type', '#f85149');
+  $('#mo-scam-losses').innerHTML = MO.scam.losses.slice(0, 25).map((i) =>
+    `<div class="ext-item" onclick="window.open('${esc(i.url)}','_blank','noopener')">`
+    + `<span class="amt">${esc(i.amountText)}</span>${esc(i.title)}`
+    + `<div class="meta">${esc(i.publisher)} · ${ago(i.published)} · figure as reported in headline</div></div>`).join('')
+    || '<p class="muted small">No dollar figures named in current scam headlines.</p>';
+  $('#mo-official-src').textContent = `${MO.scam.official.length} releases, 12 months`;
+  $('#mo-official').innerHTML = MO.scam.official.slice(0, 80).map(signalItem).join('')
+    || '<p class="muted small">No official scam releases found by site search. See feed health.</p>';
+  $('#mo-austrac-src').textContent = `${MO.scam.austrac.length} AUSTRAC items`;
+  $('#mo-austrac').innerHTML = MO.scam.austrac.slice(0, 60).map(signalItem).join('')
+    || '<p class="muted small">No AUSTRAC actions found by site search in the current window.</p>';
+}
+function renderMoSpace() {
+  $('#mo-pass-src').textContent = `${MO.space.passes.length} passes · ${MO.space.tracked} satellites · ${MO.space.mode || 'no element feed'}`;
+  $('#mo-passes').innerHTML = MO.space.passes.slice(0, 60).map((i) =>
+    `<div class="ext-item"><span class="kind-tag">${esc(i.group)}</span> <b>${esc(i.name)}</b>`
+    + `<div class="meta">peaks over ${esc(i.city)} ${new Date(i.peakAt).toLocaleString('en-AU', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`
+    + ` · max elevation ${i.maxElevation} deg · altitude ${fmt(i.altKm)} km · NORAD ${esc(i.norad)}`
+    + ` · approximate, ${esc(i.source)}</div></div>`).join('')
+    || '<p class="muted">No passes computed. If the orbital element feed is down, feed health says so plainly.</p>';
+  $('#mo-overhead-src').textContent = `${MO.space.overhead.length} inside the bounding box`;
+  $('#mo-overhead').innerHTML = MO.space.overhead.slice(0, 40).map((i) =>
+    `<div class="ext-item"><span class="kind-tag">${esc(i.group)}</span> <b>${esc(i.name)}</b>`
+    + `<div class="meta">sub-point ${i.lat}, ${i.lon} · altitude ${fmt(i.altKm)} km · NORAD ${esc(i.norad)}</div></div>`).join('')
+    || '<p class="muted small">Nothing tracked is inside the Australian bounding box at this snapshot.</p>';
+  const debris = MO.space.debris;
+  $('#mo-debris').innerHTML = debris.length
+    ? topicBars(debris.map((d) => ({ label: d.label, count: d.tracked })), 'label', '#bc8cff')
+      + `<p class="muted small">${fmt(debris.reduce((a, d) => a + d.tracked, 0))} tracked objects across these events, CelesTrak catalogue.</p>`
+    : '<p class="muted small">CelesTrak debris catalogue unreachable at this snapshot. Counts are not guessed, see feed health.</p>';
+  $('#mo-launch-src').textContent = `${MO.space.launches.length} scheduled · ${MO.space.launches.filter((l) => l.australia).length} from Australia`;
+  $('#mo-launches').innerHTML = MO.space.launches.map((l) =>
+    `<div class="ext-item">${l.australia ? '<span class="sev warning">Australia</span> ' : ''}<b>${esc(l.name)}</b>`
+    + `<div class="meta">${esc(l.vehicle || '')} · ${esc(l.provider || '')} · ${esc(l.pad || '')}, ${esc(l.location || '')}, ${esc(l.country || '')}`
+    + ` · NET ${l.net ? new Date(l.net).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : esc(l.dateText || 'date TBC')}`
+    + ` · ${esc(l.source)}</div></div>`).join('')
+    || '<p class="muted">No launch schedule returned. See feed health.</p>';
+  const w = MO.space.weather, bom = MO.space.bom;
+  $('#mo-weather-src').textContent = w ? `Kp ${w.latest.kp} at ${w.latest.time} UTC` : 'NOAA feed down';
+  let html = '';
+  if (bom) {
+    html += `<div class="alert green"><b>BOM forecast:</b> solar ${esc(bom.solar || '')}, geomagnetic ${esc(bom.geomagnetic || '')}, ionospheric ${esc(bom.ionospheric || '')}`
+      + `<div class="ev">${esc(bom.summary || '')}</div>`
+      + `<div class="meta muted small">${esc(bom.source)} · last updated ${esc(bom.updated || '')}</div></div>`;
+  }
+  if (w) {
+    html += '<h4 class="mini-head">Planetary Kp, last 24 readings</h4>'
+      + topicBars(w.series.map((r) => ({ label: r.time.slice(5, 16).replace('T', ' '), count: r.kp })), 'label', '#d29922');
+    html += '<h4 class="mini-head">NOAA alerts, last 14 days</h4>'
+      + (w.alerts.slice(0, 12).map((a) =>
+        `<div class="ext-item">${esc(a.title)}<div class="meta">${esc(a.source)} · ${ago(a.published)}</div></div>`).join('')
+        || '<p class="muted small">No NOAA space weather alerts in the last 14 days.</p>');
+  }
+  $('#mo-space-weather').innerHTML = html || '<p class="muted">Space weather feeds unreachable. See feed health.</p>';
+}
+function renderMoBio() {
+  const q = ($('#mo-bio-search').value || '').toLowerCase();
+  const rows = MO.bio.signals.filter((i) => (moBio === 'all' || i.category === moBio)
+    && `${i.title} ${i.publisher}`.toLowerCase().includes(q));
+  $('#mo-bio-src').textContent = `${rows.length} of ${MO.bio.signals.length} signals`;
+  $('#mo-bio-signals').innerHTML = rows.slice(0, 100).map(signalItem).join('')
+    || '<p class="muted">No biosecurity signals match in the connected public feeds.</p>';
+  $('#mo-dependency').innerHTML = topicBars(MO.bio.dependency, 'term', '#39c5cf');
+  $('#mo-bio-official-src').textContent = `${MO.bio.official.length} releases, 12 months`;
+  $('#mo-bio-official').innerHTML = MO.bio.official.slice(0, 50).map(signalItem).join('')
+    || '<p class="muted small">No official biosecurity releases found by site search. See feed health.</p>';
+  $('#mo-ports-src').textContent = MO.bio.portsLatest
+    ? `${MO.bio.ports.length} ports · data to ${MO.bio.portsLatest.slice(0, 10)}` : 'PortWatch unreachable';
+  $('#mo-ports').innerHTML = MO.bio.ports.map((r) =>
+    `<div class="ext-item"><b>${esc(r.name)}</b><span class="amt">${r.portcalls}/day</span>`
+    + `<div class="meta">port calls ${pctText(r.portcallsChangePct)} · container calls ${r.portcalls_container}/day (${pctText(r.portcalls_containerChangePct)})`
+    + ` · import volume ${fmt(Math.round(r.import))} (${pctText(r.importChangePct)}) · export volume ${fmt(Math.round(r.export))} (${pctText(r.exportChangePct)})`
+    + ` · IMF PortWatch</div></div>`).join('')
+    || '<p class="muted">PortWatch returned no Australian port aggregates at this snapshot. See feed health, figures are not guessed.</p>';
+  $('#mo-chokes-src').textContent = MO.bio.chokepointsLatest
+    ? `${MO.bio.chokepoints.length} shown of ${MO.bio.chokepointsTracked} tracked · data to ${MO.bio.chokepointsLatest.slice(0, 10)}` : 'PortWatch unreachable';
+  $('#mo-chokepoints').innerHTML = MO.bio.chokepoints.map((r) =>
+    `<div class="ext-item"><b>${esc(r.name)}</b><span class="amt">${r.n_total}/day</span>`
+    + `<div class="meta">transits ${pctText(r.n_totalChangePct)} · tankers ${r.n_tanker}/day (${pctText(r.n_tankerChangePct)})`
+    + ` · container ships ${r.n_container}/day (${pctText(r.n_containerChangePct)}) · IMF PortWatch</div></div>`).join('')
+    || '<p class="muted">PortWatch returned no chokepoint aggregates at this snapshot. See feed health.</p>';
+}
+function renderMoHealth() {
+  $('#mo-health-src').textContent = `checked ${new Date(MO.generatedAt).toLocaleTimeString('en-AU')}`;
+  $('#mo-health').innerHTML = MO.health.map((h) =>
+    `<div class="row"><span>${esc(h.name)}</span><span class="health-${h.status}">${h.status === 'live' ? `● live · ${fmt(h.count)}` : h.status === 'gap' ? '○ gap' : '● error'}</span></div>`
+    + (h.note || h.error ? `<div class="muted small">${esc(h.note || h.error)}</div>` : '')).join('')
+    + MO.notes.map((n) => `<p class="muted small">${esc(n)}</p>`).join('');
+}
+async function loadMore() {
+  if (MO) return;
+  try {
+    const res = await fetch('/api/more');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    MO = await res.json();
+  } catch (err) {
+    $('#mo-scam-signals').innerHTML = `<p class="muted">More data endpoint unavailable (${esc(err.message)}). Panels will populate when /api/more responds.</p>`;
+    return;
+  }
+  renderMoKpis(); renderMoScam(); renderMoSpace(); renderMoBio(); renderMoHealth();
+}
+[['data-mo-scam', (v) => { moScam = v; renderMoScam(); }],
+ ['data-mo-bio', (v) => { moBio = v; renderMoBio(); }]].forEach(([attr, fn]) => {
+  document.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll(`[${attr}]`).forEach((x) => x.classList.toggle('active', x === b));
+    if (MO) fn(b.getAttribute(attr));
+  }));
+});
+$('#mo-scam-search').addEventListener('input', () => { if (MO) renderMoScam(); });
+$('#mo-bio-search').addEventListener('input', () => { if (MO) renderMoBio(); });
+
 /* ---------- boot ---------- */
 async function load() {
   try {
@@ -855,6 +1001,7 @@ document.querySelectorAll('[data-top-tab]').forEach((b) => b.addEventListener('c
   if (b.dataset.topTab === 'overview' && map) setTimeout(() => { map.invalidateSize(); if (DATA) renderChart(stateSignals()); }, 50);
   if (b.dataset.topTab === 'external') loadExternal();
   if (b.dataset.topTab === 'cyber') loadCyber();
+  if (b.dataset.topTab === 'more') loadMore();
 }));
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
   view = b.dataset.view;

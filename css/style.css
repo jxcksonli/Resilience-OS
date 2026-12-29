@@ -132,3 +132,9 @@ select{background:var(--panel2);color:var(--text);border:1px solid var(--line);b
 #cy-kpis .kpi .v{overflow-wrap:anywhere}
 #tab-cyber .ext-item .kind-tag{margin-right:2px}
 @media (max-width:900px){#cy-kpis .kpi .v{font-size:17px}}
+
+/* more tab */
+#mo-kpis .kpi .v{overflow-wrap:anywhere}
+#tab-more .ext-item .kind-tag{margin-right:2px}
+#tab-more .tabs{flex-wrap:wrap}
+@media (max-width:900px){#mo-kpis .kpi .v{font-size:17px}}
