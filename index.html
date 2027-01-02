@@ -33,6 +33,19 @@
   <div id="command-results" role="listbox" aria-label="Search results" hidden></div>
 </section>
 
+<section id="watchlist" aria-label="Watchlist and alerts">
+  <div class="panel watch-panel">
+    <div class="panel-head">
+      <h2>Watchlist and alerts</h2>
+      <span class="src">stored in this browser only, nothing leaves the browser</span>
+    </div>
+    <div id="watch-summary"></div>
+    <div id="watch-changes"></div>
+    <div id="watch-picker"></div>
+    <p class="muted small watch-note">Alerts are in-browser only for now: no account, no email, and no checking while the page is closed. On each visit, refresh and the 30 minute overview reload, the current public signals for watched states, sectors and countries are compared with the last seen snapshot kept in this browser, and anything that moved stays flagged until you mark it seen. This would be far stronger with accounts and private feeds, which could watch continuously and alert you the moment something changes. Clearing browser storage clears the watchlist.</p>
+  </div>
+</section>
+
 <nav id="top-tabs" aria-label="Sections">
   <button data-top-tab="overview" class="active">Overview</button>
   <button data-top-tab="external">External</button>

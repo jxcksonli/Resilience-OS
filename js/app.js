@@ -503,6 +503,7 @@ function renderCountries() {
     <article class="country-card" data-country="${esc(c.iso3)}">
       <div class="cc-head"><div><h3>${esc(c.name)}</h3><div class="grp">${esc(c.groupLabel)}</div></div>
       <div class="score" style="color:${scoreColor(c.score)}">${c.score}</div></div>
+      <button type="button" class="watch-toggle${watchWatched('countries', c.iso3) ? ' on' : ''}" data-watch-country="${esc(c.iso3)}" data-watch-name="${esc(c.name)}" aria-pressed="${watchWatched('countries', c.iso3)}">${watchWatched('countries', c.iso3) ? 'Watching' : 'Watch'}</button>
       <div class="bar"><i style="width:${c.score}%;background:${scoreColor(c.score)}"></i></div>
       ${c.signals.slice(0, 3).map((s) => `<div class="sig">${esc(s.label)}${sigMeta(s)}</div>`).join('')
         || '<div class="sig muted">No signals in connected official feeds.</div>'}
@@ -511,6 +512,10 @@ function renderCountries() {
   document.querySelectorAll('[data-country]').forEach((el) => el.addEventListener('click', () => {
     const c = EXT.countries.find((x) => x.iso3 === el.dataset.country);
     if (c) showCountry(c);
+  }));
+  document.querySelectorAll('[data-watch-country]').forEach((el) => el.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    toggleWatch('countries', el.dataset.watchCountry, el.dataset.watchName);
   }));
 }
 function showCountry(c) {
@@ -710,6 +715,7 @@ async function loadExternal() {
     snapshotState.external = 'error';
     $('#ext-countries').innerHTML = `<p class="muted">External data endpoint unavailable (${esc(err.message)}). Country watch and Pacific panels will populate when /api/external responds.</p>`;
     refreshCommandSearch();
+    renderWatchlist();
     return;
   }
   snapshotState.external = 'loaded';
@@ -720,6 +726,7 @@ async function loadExternal() {
     setTimeout(() => { if (pacMap) pacMap.invalidateSize(); }, 60);
   }
   refreshCommandSearch();
+  checkWatchlist();
 }
 document.querySelectorAll('[data-ext-group]').forEach((b) => b.addEventListener('click', () => {
   extGroup = b.dataset.extGroup;
@@ -843,12 +850,14 @@ async function loadCyber() {
     snapshotState.cyber = 'error';
     $('#cy-advisories').innerHTML = `<p class="muted">Cyber data endpoint unavailable (${esc(err.message)}). Panels will populate when /api/cyber responds.</p>`;
     refreshCommandSearch();
+    renderWatchlist();
     return;
   }
   snapshotState.cyber = 'loaded';
   renderCyKpis(); renderCyAdvisories(); renderCyKev(); renderCyRansomware();
   renderCyBreaches(); renderCyInternet(); renderCyHealth();
   refreshCommandSearch();
+  checkWatchlist();
 }
 [['data-cy-adv', (v) => { cyAdv = v; renderCyAdvisories(); }],
  ['data-cy-kev', (v) => { cyKev = v; renderCyKev(); }],
@@ -1014,6 +1023,405 @@ async function loadMore() {
 });
 $('#mo-scam-search').addEventListener('input', () => { if (MO) renderMoScam(); });
 $('#mo-bio-search').addEventListener('input', () => { if (MO) renderMoBio(); });
+
+/* watchlist:start */
+/* ---------- watchlist and alerts, browser storage only ----------
+   Watch states, sectors and countries. The watchlist and a last seen
+   baseline snapshot live in localStorage in this browser, nothing is sent
+   anywhere. On each visit, refresh and overview reload, current public
+   signals for watched items are compared with the baseline. Changes stay
+   flagged until marked seen, which advances the baseline. A category whose
+   snapshot has not loaded, or failed to load, is shown as not checked and
+   its baseline is never advanced on missing data. */
+const WATCH_SECTORS = ['government', 'health', 'energy and utilities', 'finance',
+  'retail', 'telecoms and IT', 'transport and logistics', 'education and research',
+  'defence', 'manufacturing', 'cross-sector'];
+const WATCH_KEYS = { list: 'resilience-os.watchlist.v1', base: 'resilience-os.watchlist.baseline.v1' };
+let watchStorageOk = true;
+function watchStore(key, value) {
+  try {
+    if (value === undefined) {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    }
+    localStorage.setItem(key, JSON.stringify(value));
+    return value;
+  } catch (err) {
+    watchStorageOk = false;
+    return null;
+  }
+}
+let watchList = watchStore(WATCH_KEYS.list) || { states: [], sectors: [], countries: [] };
+if (!Array.isArray(watchList.states)) watchList.states = [];
+if (!Array.isArray(watchList.sectors)) watchList.sectors = [];
+if (!Array.isArray(watchList.countries)) watchList.countries = [];
+let watchBase = watchStore(WATCH_KEYS.base) || { states: {}, sectors: {}, countries: {}, lastChecked: {} };
+for (const k of ['states', 'sectors', 'countries', 'lastChecked']) {
+  if (!watchBase[k] || typeof watchBase[k] !== 'object') watchBase[k] = {};
+}
+let watchChanges = [];
+let watchCountryQuery = '';
+const watchWatched = (kind, id) => kind === 'countries'
+  ? watchList.countries.some((c) => c.iso3 === id)
+  : watchList[kind].includes(id);
+const watchCount = () => watchList.states.length + watchList.sectors.length + watchList.countries.length;
+
+function claimSector(activity) {
+  const a = String(activity || '').toLowerCase();
+  if (/health|hospital|medical|clinic|aged care|pathology|pharmacy/.test(a)) return 'health';
+  if (/government|public|municipal|council|federal|state agency/.test(a)) return 'government';
+  if (/energy|electric|utility|water|oil|gas|power/.test(a)) return 'energy and utilities';
+  if (/bank|financ|insurance|superannuation|payment/.test(a)) return 'finance';
+  if (/retail|supermarket|shop|commerce|hospitality|food/.test(a)) return 'retail';
+  if (/telecom|software|information technology|managed service|cloud|\bit\b/.test(a)) return 'telecoms and IT';
+  if (/transport|logistics|airline|airport|shipping|rail/.test(a)) return 'transport and logistics';
+  if (/education|university|school|research/.test(a)) return 'education and research';
+  if (/defence|defense|military/.test(a)) return 'defence';
+  if (/manufactur|industrial|factory|construction|mining/.test(a)) return 'manufacturing';
+  return 'cross-sector';
+}
+
+function buildStateSnapshot(data, state) {
+  const incidents = (data.incidents || []).filter((i) => i.state === state);
+  const warnings = (data.warnings || []).filter((w) => w.state === state);
+  const extents = (data.extents || []).filter((x) => x.state === state);
+  const items = [
+    ...incidents.map((i) => ({ key: `inc:${i.id}`, group: 'incidents', title: i.title,
+      meta: `${i.source} · ${i.category} · ${i.alert || i.severity}` })),
+    ...warnings.map((w) => ({ key: `warn:${w.id}`, group: 'BOM warnings', title: w.title,
+      meta: `Bureau of Meteorology · ${ago(w.updated)}` })),
+  ];
+  let score = null;
+  try { score = Math.round(stateSignals()[state].score); } catch (err) { score = null; }
+  return {
+    counts: {
+      incidents: incidents.length,
+      'warning-level incidents': incidents.filter((i) => i.severity === 'emergency' || i.severity === 'warning').length,
+      'BOM warnings': warnings.length,
+      'fire extents': extents.length,
+    },
+    metrics: { 'resilience score': score },
+    keys: items.map((i) => i.key),
+    items,
+  };
+}
+function buildSectorSnapshot(cy, sector) {
+  const advisories = (cy.advisories || []).filter((i) => (i.sectors || []).includes(sector));
+  const breaches = (cy.breaches || []).filter((i) => (i.sectors || []).includes(sector));
+  const claims = (cy.ransomware || []).filter((i) => claimSector(i.sector) === sector);
+  const items = [
+    ...advisories.map((i) => ({ key: `adv:${i.url || i.title}`, group: 'ACSC advisories', title: i.title,
+      meta: `ASD ACSC ${i.kind} · ${ago(i.published)}` })),
+    ...claims.map((i) => ({ key: `claim:${i.title}|${i.group}|${i.published}`, group: 'ransomware claims',
+      title: i.title, meta: `claimed by ${i.group} · ${i.sector} · ${ago(i.published)} · claim, not confirmed` })),
+    ...breaches.map((i) => ({ key: `breach:${i.url || i.title}`, group: 'breach headlines', title: i.title,
+      meta: `${i.publisher || i.source} · ${ago(i.published)}` })),
+  ];
+  return {
+    counts: {
+      'ACSC advisories': advisories.length,
+      'ransomware claims (12 months)': claims.length,
+      'breach headlines': breaches.length,
+    },
+    metrics: {},
+    keys: items.map((i) => i.key),
+    items,
+  };
+}
+function buildCountrySnapshot(c) {
+  const items = (c.signals || []).map((s) => ({
+    key: `sig:${s.kind}|${s.label}`, group: 'country signals', title: s.label,
+    meta: `${s.source} · ${s.confidence} confidence${s.at ? ` · ${ago(s.at)}` : ''}`,
+  }));
+  return {
+    counts: {
+      'GDACS disaster alerts': c.disasterCount || 0,
+      'official statement mentions': c.mentionCount || 0,
+      'UN sanctions entries': c.sanctionsEntries || 0,
+    },
+    metrics: {
+      'signal intensity': c.score,
+      'highest advisory level (US/UK)': c.advisoryLevel ?? null,
+    },
+    keys: items.map((i) => i.key),
+    items,
+  };
+}
+
+const WATCH_NEW_LABEL = {
+  incidents: 'new incident', 'BOM warnings': 'new BOM warning',
+  'ACSC advisories': 'new ACSC advisory', 'ransomware claims': 'new ransomware claim',
+  'breach headlines': 'new breach headline', 'country signals': 'new or changed country signal',
+};
+function diffWatchSnapshot(prev, cur) {
+  const lines = [];
+  const prevKeys = new Set(prev.keys || []);
+  const curKeys = new Set(cur.keys || []);
+  const fresh = (cur.items || []).filter((i) => !prevKeys.has(i.key));
+  const groups = {};
+  for (const item of fresh) (groups[item.group] = groups[item.group] || []).push(item);
+  for (const [group, rows] of Object.entries(groups)) {
+    const label = WATCH_NEW_LABEL[group] || `new ${group}`;
+    lines.push({ kind: 'new', text: `${rows.length} ${label}${rows.length === 1 ? '' : 's'} since last seen` });
+    for (const row of rows.slice(0, 5)) lines.push({ kind: 'item', text: row.title, meta: row.meta });
+    if (rows.length > 5) lines.push({ kind: 'item', text: `and ${rows.length - 5} more in the panels below` });
+  }
+  for (const [name, now] of Object.entries(cur.counts || {})) {
+    const before = (prev.counts || {})[name];
+    if (before == null || before === now) continue;
+    const delta = now - before;
+    lines.push({ kind: 'count', text: `${name} ${fmt(before)} to ${fmt(now)} (${delta > 0 ? '+' : ''}${fmt(delta)})` });
+  }
+  for (const [name, now] of Object.entries(cur.metrics || {})) {
+    const before = (prev.metrics || {})[name];
+    if (before == null || now == null || before === now) continue;
+    const threshold = name === 'resilience score' ? 5 : name === 'signal intensity' ? 3 : 1;
+    if (Math.abs(now - before) < threshold) continue;
+    lines.push({ kind: 'count', text: `${name} ${fmt(before)} to ${fmt(now)}` });
+  }
+  const cleared = [...prevKeys].filter((k) => !curKeys.has(k)).length;
+  if (cleared && !fresh.length) {
+    lines.push({ kind: 'info', text: `${cleared} previously seen item${cleared === 1 ? '' : 's'} no longer listed, and nothing new. A feed outage can look like this, check feed health before reading it as calm.` });
+  } else if (cleared) {
+    lines.push({ kind: 'info', text: `${cleared} previously seen item${cleared === 1 ? '' : 's'} no longer listed.` });
+  }
+  return lines;
+}
+
+function watchReady(kind) {
+  if (kind === 'states') return snapshotState.overview === 'loaded' && !!DATA;
+  if (kind === 'sectors') return snapshotState.cyber === 'loaded' && !!CY;
+  return snapshotState.external === 'loaded' && !!EXT;
+}
+function watchCurrent(kind, id) {
+  if (kind === 'states') return buildStateSnapshot(DATA, id);
+  if (kind === 'sectors') return buildSectorSnapshot(CY, id);
+  const c = (EXT.countries || []).find((x) => x.iso3 === id);
+  return c ? buildCountrySnapshot(c) : null;
+}
+function watchSave() {
+  watchStore(WATCH_KEYS.list, watchList);
+  watchStore(WATCH_KEYS.base, watchBase);
+}
+function checkWatchlist() {
+  const now = new Date().toISOString();
+  const nextChanges = [];
+  const plan = [
+    ['states', watchList.states.map((id) => ({ id, label: id }))],
+    ['sectors', watchList.sectors.map((id) => ({ id, label: id }))],
+    ['countries', watchList.countries.map((c) => ({ id: c.iso3, label: c.name }))],
+  ];
+  for (const [kind, entries] of plan) {
+    if (!entries.length || !watchReady(kind)) continue;
+    watchBase.lastChecked[kind] = now;
+    for (const { id, label } of entries) {
+      const cur = watchCurrent(kind, id);
+      if (!cur) continue;
+      const prev = watchBase[kind][id];
+      if (!prev) {
+        watchBase[kind][id] = { counts: cur.counts, metrics: cur.metrics, keys: cur.keys, savedAt: now };
+        continue;
+      }
+      const lines = diffWatchSnapshot(prev, cur);
+      if (lines.length) {
+        nextChanges.push({ kind, id, label, lines, baselineAt: prev.savedAt });
+      } else {
+        watchBase[kind][id] = { counts: cur.counts, metrics: cur.metrics, keys: cur.keys, savedAt: now };
+      }
+    }
+  }
+  watchChanges = nextChanges;
+  watchSave();
+  renderWatchlist();
+}
+function markWatchSeen() {
+  const now = new Date().toISOString();
+  const plan = [
+    ['states', watchList.states],
+    ['sectors', watchList.sectors],
+    ['countries', watchList.countries.map((c) => c.iso3)],
+  ];
+  for (const [kind, ids] of plan) {
+    if (!watchReady(kind)) continue;
+    for (const id of ids) {
+      const cur = watchCurrent(kind, id);
+      if (cur) watchBase[kind][id] =
+        { counts: cur.counts, metrics: cur.metrics, keys: cur.keys, savedAt: now };
+    }
+  }
+  watchSave();
+  checkWatchlist();
+}
+function toggleWatch(kind, id, name) {
+  if (watchWatched(kind, id)) {
+    if (kind === 'countries') watchList.countries = watchList.countries.filter((c) => c.iso3 !== id);
+    else watchList[kind] = watchList[kind].filter((x) => x !== id);
+    delete watchBase[kind][id];
+  } else {
+    if (kind === 'countries') watchList.countries.push({ iso3: id, name: name || id });
+    else watchList[kind].push(id);
+    if (kind === 'sectors' && snapshotState.cyber === 'idle') loadCyber();
+    if (kind === 'countries' && snapshotState.external === 'idle') loadExternal();
+  }
+  watchSave();
+  checkWatchlist();
+  if (kind === 'countries' && EXT) renderCountries();
+}
+function watchTime(iso) {
+  if (!iso) return 'not yet';
+  const t = Date.parse(iso);
+  if (isNaN(t)) return 'not yet';
+  return `${new Date(t).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} (${ago(iso)})`;
+}
+function watchPendingText() {
+  const bits = [];
+  const check = (kind, label, count) => {
+    if (!count || watchReady(kind)) return;
+    const key = kind === 'states' ? 'overview' : kind === 'sectors' ? 'cyber' : 'external';
+    const state = snapshotState[key];
+    bits.push(state === 'error' ? `${label} could not be checked, that snapshot is unavailable`
+      : `${label} not checked yet, snapshot ${state === 'loading' ? 'loading' : 'not loaded'}`);
+  };
+  check('states', 'States', watchList.states.length);
+  check('sectors', 'Sectors', watchList.sectors.length);
+  check('countries', 'Countries', watchList.countries.length);
+  return bits;
+}
+function renderWatchlist() {
+  const summary = $('#watch-summary');
+  if (!summary) return;
+  const total = watchCount();
+  const checkedTimes = Object.values(watchBase.lastChecked).filter(Boolean).sort();
+  const baselineTimes = ['states', 'sectors', 'countries']
+    .flatMap((k) => Object.values(watchBase[k]).map((x) => x.savedAt)).filter(Boolean).sort();
+  const pending = watchPendingText();
+  const hasError = pending.some((p) => p.includes('unavailable'));
+  summary.innerHTML = '<div class="watch-summary">'
+    + `<span class="watch-badge">${watchList.states.length} states · ${watchList.sectors.length} sectors · ${watchList.countries.length} countries watched</span>`
+    + (watchChanges.length
+      ? `<span class="watch-badge alerts">${watchChanges.length} watched item${watchChanges.length === 1 ? '' : 's'} changed since last seen</span>`
+      : total && !pending.length ? '<span class="watch-badge clear">No changes since last seen</span>' : '')
+    + `<span class="muted small">Last checked ${esc(watchTime(checkedTimes[checkedTimes.length - 1]))}`
+    + `${baselineTimes.length ? ` · baseline from ${esc(watchTime(baselineTimes[0]))}` : ''}</span>`
+    + '<span class="spacer"></span>'
+    + (hasError ? '<button type="button" class="watch-btn" data-watch-retry>Retry unavailable snapshots</button>' : '')
+    + (watchChanges.length ? '<button type="button" class="watch-btn primary" data-watch-seen>Mark all seen</button>' : '')
+    + (total ? '<button type="button" class="watch-btn" data-watch-clear>Clear watchlist</button>' : '')
+    + '</div>'
+    + (pending.length ? `<p class="muted small">${esc(pending.join('. '))}. Baselines for those items are kept as they were, missing data is never read as all clear.</p>` : '')
+    + (!watchStorageOk ? '<p class="muted small">Browser storage is unavailable in this session, so the watchlist will not persist after refresh.</p>' : '');
+
+  const box = $('#watch-changes');
+  if (!total) {
+    box.innerHTML = '<p class="watch-empty">Nothing watched yet. Pick states, sectors or countries below and this panel will flag what moved between visits: new incidents and BOM warnings in a state, new advisories, breach headlines and ransomware claims in a sector, and signal changes for a country.</p>';
+  } else if (!watchChanges.length) {
+    box.innerHTML = pending.length
+      ? '<p class="watch-empty">No changes found in the snapshots checked so far.</p>'
+      : '<p class="watch-empty">Nothing moved for your watched items since the baseline was saved. The baseline has been refreshed to the current snapshot.</p>';
+  } else {
+    const kindLabel = { states: 'State', sectors: 'Sector', countries: 'Country' };
+    box.innerHTML = watchChanges.map((change) =>
+      `<div class="watch-group"><h3><span class="kind">${kindLabel[change.kind]}</span>${esc(change.label)}`
+      + ` <span class="muted small">baseline ${esc(watchTime(change.baselineAt))}</span></h3>`
+      + change.lines.map((line) =>
+        `<div class="watch-line ${line.kind === 'new' ? 'new' : ''}">${line.kind === 'new' ? `<b>${esc(line.text)}</b>` : esc(line.text)}`
+        + `${line.meta ? `<div class="meta">${esc(line.meta)}</div>` : ''}</div>`).join('')
+      + '</div>').join('');
+  }
+  summary.querySelectorAll('[data-watch-seen]').forEach((b) =>
+    b.addEventListener('click', markWatchSeen));
+  summary.querySelectorAll('[data-watch-clear]').forEach((b) =>
+    b.addEventListener('click', () => {
+      watchList = { states: [], sectors: [], countries: [] };
+      watchBase = { states: {}, sectors: {}, countries: {}, lastChecked: watchBase.lastChecked };
+      watchSave(); checkWatchlist(); if (EXT) renderCountries();
+    }));
+  summary.querySelectorAll('[data-watch-retry]').forEach((b) =>
+    b.addEventListener('click', () => {
+      for (const key of Object.keys(snapshotState)) {
+        if (snapshotState[key] === 'error') snapshotState[key] = 'idle';
+      }
+      if (snapshotState.overview === 'idle') load();
+      if (watchList.sectors.length) loadCyber();
+      if (watchList.countries.length) loadExternal();
+      renderWatchlist();
+    }));
+  renderWatchPicker();
+}
+function watchChip(kind, id, label, note) {
+  const on = watchWatched(kind, id);
+  return `<button type="button" class="watch-chip${on ? ' on' : ''}" aria-pressed="${on}"`
+    + ` data-watch-kind="${kind}" data-watch-id="${esc(id)}" data-watch-name="${esc(label)}">`
+    + `${on ? 'Watching ' : ''}${esc(label)}${note ? ` <span class="n">${esc(note)}</span>` : ''}</button>`;
+}
+function bindWatchChips(root) {
+  root.querySelectorAll('[data-watch-kind]').forEach((b) =>
+    b.addEventListener('click', () => toggleWatch(b.dataset.watchKind, b.dataset.watchId, b.dataset.watchName)));
+}
+function renderWatchCountries() {
+  const box = $('#watch-country-chips');
+  if (!box) return;
+  if (!EXT) {
+    const state = snapshotState.external;
+    box.innerHTML = state === 'loading'
+      ? '<p class="muted small">Loading the country list from the External snapshot.</p>'
+      : state === 'error'
+        ? '<p class="muted small">The External snapshot is unavailable, so the country list cannot load right now.</p>'
+        : '<button type="button" class="watch-btn" data-watch-load-countries>Load country list</button>'
+          + '<p class="muted small">Countries come from the External tab snapshot. Loading it here also checks any countries you already watch.</p>';
+    box.querySelectorAll('[data-watch-load-countries]').forEach((b) =>
+      b.addEventListener('click', () => { loadExternal(); renderWatchlist(); }));
+    return;
+  }
+  const q = watchCountryQuery.toLowerCase();
+  const rows = [...EXT.countries]
+    .sort((a, b) => (watchWatched('countries', b.iso3) - watchWatched('countries', a.iso3))
+      || b.score - a.score || a.name.localeCompare(b.name))
+    .filter((c) => !q || c.name.toLowerCase().includes(q));
+  box.innerHTML = `<div class="watch-chips">${rows.map((c) =>
+    watchChip('countries', c.iso3, c.name, `signal ${c.score}`)).join('')}</div>`
+    || '<p class="muted small">No countries match that search.</p>';
+  bindWatchChips(box);
+}
+function renderWatchPicker() {
+  const picker = $('#watch-picker');
+  if (!picker) return;
+  const searchWasFocused = document.activeElement && document.activeElement.id === 'watch-country-search';
+  const stateNote = (s) => {
+    if (!watchReady('states')) return '';
+    const snap = buildStateSnapshot(DATA, s);
+    return `${snap.counts.incidents} inc · ${snap.counts['BOM warnings']} warn`;
+  };
+  const sectorNote = (s) => {
+    if (!watchReady('sectors')) return '';
+    const snap = buildSectorSnapshot(CY, s);
+    return `${snap.counts['ACSC advisories']} adv · ${snap.counts['ransomware claims (12 months)']} claims`;
+  };
+  picker.innerHTML = '<div class="watch-picker-grid">'
+    + '<div><h4>States</h4><div class="watch-chips">'
+    + STATES.map((s) => watchChip('states', s, s, stateNote(s))).join('')
+    + '</div><p class="muted small">WA, TAS and NT have no connected incident feed, so watching them covers BOM warnings, fire extents and the resilience score only. Absence there is a data gap, not an all clear.</p></div>'
+    + '<div><h4>Sectors</h4><div class="watch-chips">'
+    + WATCH_SECTORS.map((s) => watchChip('sectors', s, s, sectorNote(s))).join('')
+    + '</div><p class="muted small">Sector tags are keyword matches on advisory and headline text, and ransomware claims are matched from the activity field the source records. A tag is a reading aid, not a finding about who was affected.</p></div>'
+    + '<div><h4>Countries</h4>'
+    + `<input id="watch-country-search" class="watch-country-search" type="search" placeholder="Search countries" value="${esc(watchCountryQuery)}">`
+    + '<div id="watch-country-chips" class="watch-countries"></div>'
+    + '<p class="muted small">Signal intensity measures how much official-source signal is moving. It is not a threat judgement, and allies are scored on the same basis as every other country.</p></div>'
+    + '</div>';
+  bindWatchChips(picker);
+  const input = $('#watch-country-search');
+  input.addEventListener('input', () => {
+    watchCountryQuery = input.value;
+    renderWatchCountries();
+  });
+  renderWatchCountries();
+  if (searchWasFocused) {
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+}
+/* watchlist:end */
 
 /* ---------- command search across everything ----------
    One search over the snapshots already fetched for the four tabs. It adds
@@ -1600,6 +2008,7 @@ async function load() {
   renderLogistics(); renderSar(); renderNarrative(); drawLayers();
   $('#updated').textContent = `Snapshot ${new Date(DATA.generatedAt).toLocaleString('en-AU')} · refreshes every 30 min.`;
   refreshCommandSearch();
+  checkWatchlist();
 }
 
 function switchTab(name) {
@@ -1668,5 +2077,8 @@ setInterval(() => { $('#clock').textContent = new Date().toLocaleString('en-AU',
 window.addEventListener('resize', () => { if (DATA) { renderChart(stateSignals()); if (view === 'graph') drawGraph(); } });
 
 initMap();
+renderWatchlist();
 load();
+if (watchList.countries.length) loadExternal();
+if (watchList.sectors.length) loadCyber();
 setInterval(load, 30 * 60 * 1000);

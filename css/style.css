@@ -169,3 +169,37 @@ select{background:var(--panel2);color:var(--text);border:1px solid var(--line);b
 #tab-more .ext-item .kind-tag{margin-right:2px}
 #tab-more .tabs{flex-wrap:wrap}
 @media (max-width:900px){#mo-kpis .kpi .v{font-size:17px}}
+
+/* watchlist and alerts */
+#watchlist{max-width:1720px;margin:0 auto;padding:10px 14px 0}
+.watch-panel{border-color:#31435c}
+.watch-summary{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.watch-summary .spacer{flex:1}
+.watch-badge{border:1px solid var(--line);border-radius:3px;padding:2px 8px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.watch-badge.alerts{border-color:var(--amber);color:var(--amber);font-weight:600}
+.watch-badge.clear{border-color:var(--green);color:var(--green)}
+.watch-group{border-left:3px solid var(--amber);background:var(--panel2);padding:7px 10px;margin-bottom:7px}
+.watch-group h3{margin:0 0 4px;font-size:13px}
+.watch-group h3 .kind{color:var(--cyan);font-size:10px;letter-spacing:.07em;text-transform:uppercase;margin-right:6px}
+.watch-line{font-size:12px;padding:2px 0;overflow-wrap:anywhere}
+.watch-line .meta{color:var(--muted);font-size:11px}
+.watch-line.new b{color:var(--amber)}
+.watch-empty{color:var(--muted);margin:0 0 8px}
+.watch-picker-grid{display:grid;grid-template-columns:1fr 1.4fr 2fr;gap:12px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.watch-picker-grid h4{margin:0 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#c9d4e0}
+.watch-chips{display:flex;flex-wrap:wrap;gap:5px}
+.watch-chip{font-size:11px;padding:3px 9px;border-radius:20px}
+.watch-chip.on{background:#1c2735;color:var(--text);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.watch-chip .n{color:var(--muted);font-variant-numeric:tabular-nums}
+.watch-countries{max-height:132px;overflow:auto;padding-right:2px}
+.watch-country-search{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:4px;padding:6px 10px;font:inherit;margin-bottom:6px}
+.watch-note{margin:10px 0 0}
+.watch-btn{font-size:11px;padding:4px 10px}
+.watch-btn.primary{color:var(--text);border-color:var(--accent)}
+.country-card .watch-toggle{float:right;font-size:11px;padding:2px 8px;border-radius:20px;margin-left:8px}
+.country-card .watch-toggle.on{color:var(--text);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+@media (max-width:900px){
+  #watchlist{padding:8px 8px 0}
+  .watch-picker-grid{grid-template-columns:1fr}
+  .watch-countries{max-height:168px}
+}
