@@ -52,6 +52,9 @@ const SEV_COLOR = { emergency: '#f85149', warning: '#d29922', advice: '#58a6ff',
 const STATES = ['NSW', 'VIC', 'QLD', 'WA', 'SA', 'TAS', 'NT', 'ACT'];
 
 let DATA = null;
+/* Snapshot load state for the command search, so a tab that has not loaded
+   yet reads as not loaded, never as empty or all clear. */
+const snapshotState = { overview: 'idle', external: 'idle', cyber: 'idle', more: 'idle' };
 let view = 'hybrid';
 const layerOn = { incidents: true, extents: true, hotspots: true, quakes: true, entities: true, links: true, weather: false };
 const LAYER_LABEL = { incidents: 'incidents', extents: 'fire extents', hotspots: 'hotspots', quakes: 'quakes', entities: 'entities', links: 'links', weather: 'weather' };
@@ -350,6 +353,7 @@ function renderWarnings() {
 }
 
 function renderFeed() {
+  if (!DATA) return;
   const q = ($('#search').value || '').toLowerCase();
   let items = [];
   if (feedTab === 'warnings') {
@@ -506,18 +510,20 @@ function renderCountries() {
     </article>`).join('') || '<p class="muted">No countries match.</p>';
   document.querySelectorAll('[data-country]').forEach((el) => el.addEventListener('click', () => {
     const c = EXT.countries.find((x) => x.iso3 === el.dataset.country);
-    if (!c) return;
-    dossier(`<h3>${esc(c.name)}</h3><div class="muted">${esc(c.groupLabel)} · signal intensity ${c.score}/100</div>`
-      + kv('Highest advisory level (US/UK)', c.advisoryLevel ?? 'none published')
-      + kv('UN sanctions entries', c.sanctionsEntries || '—')
-      + kv('GDACS alerts', c.disasterCount) + kv('Statement mentions', c.mentionCount)
-      + '<h4>Signals</h4>'
-      + (c.signals.map((s) => `<div class="sig" style="padding:6px 0;border-bottom:1px solid #151c26"><b>${esc(s.label)}</b>`
-        + (s.detail ? `<div class="small">${esc(s.detail)}</div>` : '') + sigMeta(s)
-        + (s.url ? `<div><a href="${esc(s.url)}" target="_blank" rel="noopener">Official source ↗</a></div>` : '') + '</div>').join('')
-        || '<p class="muted">No signals in connected official feeds.</p>')
-      + '<p class="muted small">Signal intensity is not a threat judgement. No attribution beyond what each cited official source states.</p>');
+    if (c) showCountry(c);
   }));
+}
+function showCountry(c) {
+  dossier(`<h3>${esc(c.name)}</h3><div class="muted">${esc(c.groupLabel)} · signal intensity ${c.score}/100</div>`
+    + kv('Highest advisory level (US/UK)', c.advisoryLevel ?? 'none published')
+    + kv('UN sanctions entries', c.sanctionsEntries || '—')
+    + kv('GDACS alerts', c.disasterCount) + kv('Statement mentions', c.mentionCount)
+    + '<h4>Signals</h4>'
+    + (c.signals.map((s) => `<div class="sig" style="padding:6px 0;border-bottom:1px solid #151c26"><b>${esc(s.label)}</b>`
+      + (s.detail ? `<div class="small">${esc(s.detail)}</div>` : '') + sigMeta(s)
+      + (s.url ? `<div><a href="${esc(s.url)}" target="_blank" rel="noopener">Official source ↗</a></div>` : '') + '</div>').join('')
+      || '<p class="muted">No signals in connected official feeds.</p>')
+    + '<p class="muted small">Signal intensity is not a threat judgement. No attribution beyond what each cited official source states.</p>');
 }
 function renderProjects() {
   const q = ($('#ext-proj-search').value || '').toLowerCase();
@@ -562,6 +568,14 @@ function renderExtHealth() {
     + (h.note || h.error ? `<div class="muted small">${esc(h.note || h.error)}</div>` : '')).join('')
     + EXT.notes.map((n) => `<p class="muted small">${esc(n)}</p>`).join('');
 }
+function showCable(cable, lp) {
+  dossier(`<h3>${esc(cable.name)}</h3><div class="muted">Submarine cable · TeleGeography</div>`
+    + (lp ? kv('Landing point', lp.name) : '')
+    + kv('Length', cable.length || '—')
+    + kv('Ready for service', cable.rfs || 'not published in feed')
+    + kv('Owners', cable.owners || 'not published in feed')
+    + kv('All landings', cable.landings.map((x) => x.name).join(' · ') || '—'));
+}
 function initPacMap() {
   if (pacMap || !EXT) return;
   pacMap = L.map('pac-map', { zoomControl: true, scrollWheelZoom: false, worldCopyJump: true }).setView([-17, 175], 4);
@@ -588,10 +602,7 @@ function initPacMap() {
       if (lp.lat == null || lp.lon == null) continue;
       L.circleMarker([lp.lat, lp.lon], { radius: 4, color, weight: 1.5, fillColor: '#0d1117', fillOpacity: 0.9 })
         .bindTooltip(`${lp.name} — ${cable.name}`, { direction: 'top', opacity: 0.9 })
-        .on('click', () => dossier(`<h3>${esc(cable.name)}</h3><div class="muted">Submarine cable · TeleGeography</div>`
-          + kv('Landing point', lp.name) + kv('Length', cable.length || '—')
-          + kv('Ready for service', cable.rfs || '—') + kv('Owners', cable.owners || 'not published in feed')
-          + kv('All landings', cable.landings.map((x) => x.name).join(' · ') || '—')))
+        .on('click', () => showCable(cable, lp))
         .addTo(pacMap);
     }
   });
@@ -681,18 +692,34 @@ $('#fi-search').addEventListener('input', () => { if (EXT) renderRadars(); });
 $('#rt-search').addEventListener('input', () => { if (EXT) renderRadars(); });
 
 async function loadExternal() {
-  if (EXT) { if (pacMap) setTimeout(() => pacMap.invalidateSize(), 50); return; }
+  if (EXT) {
+    snapshotState.external = 'loaded';
+    if (!$('#tab-external').hidden) {
+      if (!pacMap) initPacMap();
+      if (pacMap) setTimeout(() => pacMap.invalidateSize(), 50);
+    }
+    return;
+  }
+  if (snapshotState.external === 'loading') return;
+  snapshotState.external = 'loading'; refreshCommandSearch();
   try {
     const res = await fetch('/api/external');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     EXT = await res.json();
   } catch (err) {
+    snapshotState.external = 'error';
     $('#ext-countries').innerHTML = `<p class="muted">External data endpoint unavailable (${esc(err.message)}). Country watch and Pacific panels will populate when /api/external responds.</p>`;
+    refreshCommandSearch();
     return;
   }
+  snapshotState.external = 'loaded';
   renderExtKpis(); renderCountries(); renderProjects(); renderAiffp();
-  renderPacDisasters(); renderExtHealth(); renderRadars(); initPacMap();
-  setTimeout(() => { if (pacMap) pacMap.invalidateSize(); }, 60);
+  renderPacDisasters(); renderExtHealth(); renderRadars();
+  if (!$('#tab-external').hidden) {
+    initPacMap();
+    setTimeout(() => { if (pacMap) pacMap.invalidateSize(); }, 60);
+  }
+  refreshCommandSearch();
 }
 document.querySelectorAll('[data-ext-group]').forEach((b) => b.addEventListener('click', () => {
   extGroup = b.dataset.extGroup;
@@ -805,17 +832,23 @@ function renderCyHealth() {
     + CY.notes.map((n) => `<p class="muted small">${esc(n)}</p>`).join('');
 }
 async function loadCyber() {
-  if (CY) return;
+  if (CY) { snapshotState.cyber = 'loaded'; return; }
+  if (snapshotState.cyber === 'loading') return;
+  snapshotState.cyber = 'loading'; refreshCommandSearch();
   try {
     const res = await fetch('/api/cyber');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     CY = await res.json();
   } catch (err) {
+    snapshotState.cyber = 'error';
     $('#cy-advisories').innerHTML = `<p class="muted">Cyber data endpoint unavailable (${esc(err.message)}). Panels will populate when /api/cyber responds.</p>`;
+    refreshCommandSearch();
     return;
   }
+  snapshotState.cyber = 'loaded';
   renderCyKpis(); renderCyAdvisories(); renderCyKev(); renderCyRansomware();
   renderCyBreaches(); renderCyInternet(); renderCyHealth();
+  refreshCommandSearch();
 }
 [['data-cy-adv', (v) => { cyAdv = v; renderCyAdvisories(); }],
  ['data-cy-kev', (v) => { cyKev = v; renderCyKev(); }],
@@ -955,16 +988,22 @@ function renderMoHealth() {
     + MO.notes.map((n) => `<p class="muted small">${esc(n)}</p>`).join('');
 }
 async function loadMore() {
-  if (MO) return;
+  if (MO) { snapshotState.more = 'loaded'; return; }
+  if (snapshotState.more === 'loading') return;
+  snapshotState.more = 'loading'; refreshCommandSearch();
   try {
     const res = await fetch('/api/more');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     MO = await res.json();
   } catch (err) {
+    snapshotState.more = 'error';
     $('#mo-scam-signals').innerHTML = `<p class="muted">More data endpoint unavailable (${esc(err.message)}). Panels will populate when /api/more responds.</p>`;
+    refreshCommandSearch();
     return;
   }
+  snapshotState.more = 'loaded';
   renderMoKpis(); renderMoScam(); renderMoSpace(); renderMoBio(); renderMoHealth();
+  refreshCommandSearch();
 }
 [['data-mo-scam', (v) => { moScam = v; renderMoScam(); }],
  ['data-mo-bio', (v) => { moBio = v; renderMoBio(); }]].forEach(([attr, fn]) => {
@@ -976,13 +1015,581 @@ async function loadMore() {
 $('#mo-scam-search').addEventListener('input', () => { if (MO) renderMoScam(); });
 $('#mo-bio-search').addEventListener('input', () => { if (MO) renderMoBio(); });
 
+/* ---------- command search across everything ----------
+   One search over the snapshots already fetched for the four tabs. It adds
+   no endpoint and no key. Tabs that have not loaded yet are loaded in the
+   background when search is first opened, and until they land they are
+   labelled as loading or unavailable, never as empty. */
+let commandOpen = false;
+let commandVisible = [];
+let commandActive = 0;
+
+const COMMAND_GROUP_ORDER = [
+  'Places and entities', 'Incidents', 'BOM warnings', 'Fire extents',
+  'Earthquakes', 'News', 'Countries', 'Pacific projects', 'Pacific cables',
+  'Disaster alerts', 'Interference signals', 'Research signals',
+  'Cyber advisories', 'Exploited vulnerabilities', 'Ransomware claims',
+  'Breach headlines', 'Internet health', 'Scam signals', 'Satellites',
+  'Launches', 'Biosecurity signals', 'Ports and chokepoints',
+];
+const SNAPSHOT_LABEL = { overview: 'Overview', external: 'External', cyber: 'Cyber', more: 'More' };
+
+function dateLabel(v) {
+  if (v == null || v === '') return 'date not published';
+  const raw = String(v).trim();
+  if (/^\d{4}$/.test(raw)) return raw;
+  const t = Date.parse(raw);
+  if (isNaN(t)) return raw.slice(0, 40);
+  const d = new Date(t);
+  const base = d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (t > Date.now()) {
+    return `${base}, ${d.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' })}`;
+  }
+  const rel = ago(raw);
+  return rel ? `${base}, ${rel}` : base;
+}
+function normText(s) {
+  return String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function focusPanel(sel) {
+  const el = $(sel);
+  if (!el) return;
+  const panel = (el.closest && el.closest('.panel')) || el;
+  setTimeout(() => {
+    if (panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (panel.classList) {
+      panel.classList.add('flash');
+      setTimeout(() => panel.classList.remove('flash'), 1800);
+    }
+  }, 60);
+}
+function resetCategory(attr, value, set) {
+  set(value);
+  document.querySelectorAll(`[${attr}]`).forEach((x) =>
+    x.classList.toggle('active', x.getAttribute(attr) === value));
+}
+function showSignal(item, heading) {
+  dossier(`<h3>${esc(item.title)}</h3><div class="muted">${esc(heading)}${item.category ? ` · ${esc(item.category)}` : ''}</div>`
+    + kv('Publisher', item.publisher || item.source || 'not published')
+    + kv('Source', item.source || item.publisher || 'not published')
+    + kv('Published', dateLabel(item.published || item.at))
+    + (item.confidence ? kv('Confidence', item.confidence) : '')
+    + (item.sectors && item.sectors.length ? kv('Sectors', item.sectors.join(', ')) : '')
+    + (item.summary || item.detail ? `<p class="small">${esc(item.summary || item.detail)}</p>` : '')
+    + (item.note ? `<p class="small muted">${esc(item.note)}</p>` : '')
+    + (item.url ? `<p><a href="${esc(item.url)}" target="_blank" rel="noopener">Read the source ↗</a></p>` : ''));
+}
+function openSignal(item, heading, tab, panelSel, prepare) {
+  switchTab(tab);
+  if (prepare) prepare();
+  focusPanel(panelSel);
+  showSignal(item, heading);
+}
+
+function buildCommandIndex() {
+  const out = [];
+  const add = (tab, group, title, detail, source, date, hay, action) => {
+    if (!title) return;
+    out.push({
+      tab, group, title: String(title), detail: detail || '',
+      source: source || 'source not published', date: date || 'date not published',
+      hay: normText(`${group} ${title} ${detail || ''} ${source || ''} ${hay || ''}`),
+      titleNorm: normText(title), action,
+    });
+  };
+  const addSignals = (tab, group, entries, heading) => {
+    const seen = new Set();
+    for (const entry of entries) {
+      const item = entry.item || entry;
+      const key = normText(`${item.title} ${item.url || ''}`);
+      if (!item.title || seen.has(key)) continue;
+      seen.add(key);
+      add(tab, group, item.title,
+        [item.category, item.publisher].filter(Boolean).join(' · '),
+        item.source || item.publisher, dateLabel(item.published || item.at),
+        `${item.category || ''} ${item.publisher || ''} ${item.summary || ''} ${entry.extra || ''}`,
+        () => openSignal(item, heading, tab, entry.panel || '#feed', entry.prepare));
+    }
+  };
+
+  for (const e of ENTITIES) {
+    add('overview', 'Places and entities', e.name, `${e.type} · ${e.state}`,
+      'Bundled entity graph', 'static reference', `${e.type} ${e.state} ${neighbours(e.name).join(' ')}`,
+      () => {
+        switchTab('overview'); showEntity(e);
+        if (view !== 'graph' && map) map.flyTo([e.lat, e.lon], 7);
+      });
+  }
+
+  if (DATA) {
+    for (const i of DATA.incidents || []) {
+      add('overview', 'Incidents', i.title,
+        [i.category, i.state, i.alert, i.sizeHa ? `${fmt(i.sizeHa)} ha` : ''].filter(Boolean).join(' · '),
+        i.source, dateLabel(i.updated), `${i.category} ${i.state} ${i.detail || ''}`,
+        () => {
+          switchTab('overview'); showIncident(i);
+          if (view !== 'graph' && map && i.lat != null) map.flyTo([i.lat, i.lon], 8);
+        });
+    }
+    for (const w of DATA.warnings || []) {
+      add('overview', 'BOM warnings', w.title, `${w.category || 'Weather warning'} · ${w.state}`,
+        w.source || 'Bureau of Meteorology', dateLabel(w.updated), `${w.state} ${w.detail || ''}`,
+        () => { switchTab('overview'); focusPanel('#warnings'); showWarning(w); });
+    }
+    for (const x of DATA.extents || []) {
+      add('overview', 'Fire extents', x.title,
+        [x.category, x.state, x.sizeHa ? `${fmt(Math.round(x.sizeHa))} ha` : ''].filter(Boolean).join(' · '),
+        x.source, dateLabel(x.updated), `${x.category} ${x.state} ${x.detail || ''}`,
+        () => {
+          switchTab('overview'); showExtent(x);
+          if (view !== 'graph' && map && x.lat != null) map.flyTo([x.lat, x.lon], 8);
+        });
+    }
+    for (const q of DATA.quakes || []) {
+      add('overview', 'Earthquakes', q.title, `magnitude ${q.mag ?? 'not published'} · depth ${q.depthKm ?? 'not published'} km`,
+        q.source || 'USGS', dateLabel(q.time), `${q.place || ''}`,
+        () => {
+          switchTab('overview'); showQuake(q);
+          if (view !== 'graph' && map && q.lat != null) map.flyTo([q.lat, q.lon], 7);
+        });
+    }
+    addSignals('overview', 'News', (DATA.news || []).map((n) => ({
+      item: { title: n.title, publisher: 'ABC News', source: 'ABC News', published: n.published, url: n.link },
+      panel: '#feed',
+      prepare: () => {
+        feedTab = 'news';
+        document.querySelectorAll('[data-tab]').forEach((x) =>
+          x.classList.toggle('active', x.dataset.tab === 'news'));
+        renderFeed();
+      },
+    })), 'News');
+  }
+
+  if (EXT) {
+    for (const c of EXT.countries || []) {
+      const latest = (c.signals || []).map((s) => s.at).filter(Boolean)
+        .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+      const sources = [...new Set((c.signals || []).map((s) => s.source).filter(Boolean))];
+      add('external', 'Countries', c.name,
+        `${c.groupLabel} · signal intensity ${c.score}/100`
+          + (c.advisoryLevel ? ` · advisory level ${c.advisoryLevel}` : '')
+          + (c.sanctionsEntries ? ` · ${fmt(c.sanctionsEntries)} UN sanctions entries` : ''),
+        sources.join(', ') || 'Country watch snapshot, no signals in connected feeds',
+        latest ? dateLabel(latest) : `snapshot ${dateLabel(EXT.generatedAt)}`,
+        `${c.iso3} ${c.groupLabel} ${(c.signals || []).map((s) => `${s.label} ${s.detail || ''}`).join(' ')}`,
+        () => {
+          switchTab('external');
+          resetCategory('data-ext-group', 'all', (v) => { extGroup = v; });
+          $('#ext-search').value = c.name; renderCountries();
+          focusPanel('#ext-countries'); showCountry(c);
+        });
+    }
+    for (const p of EXT.pacific?.projects || []) {
+      add('external', 'Pacific projects', p.title,
+        [p.country, p.kind, p.commitmentUsdM != null ? `$${fmt(Math.round(p.commitmentUsdM))}m` : '', p.agency]
+          .filter(Boolean).join(' · '),
+        'World Bank Projects API',
+        p.closing ? `closes ${dateLabel(p.closing)}` : dateLabel(p.approved),
+        `${p.country} ${p.kind} ${p.agency || ''} ${p.borrower || ''} ${p.id}`,
+        () => {
+          switchTab('external');
+          resetCategory('data-ext-kind', 'all', (v) => { extKind = v; });
+          $('#ext-proj-search').value = p.title; renderProjects();
+          focusPanel('#ext-projects');
+          dossier(`<h3>${esc(p.title)}</h3><div class="muted">Pacific project · ${esc(p.kind)}</div>`
+            + kv('Country', p.country) + kv('Status', p.status || 'Active')
+            + kv('Commitment', p.commitmentUsdM != null ? `$${fmt(Math.round(p.commitmentUsdM))}m USD` : 'not published')
+            + kv('Implementing agency', p.agency || p.borrower || 'not published')
+            + kv('Approved', dateLabel(p.approved)) + kv('Closes', dateLabel(p.closing))
+            + kv('Source', 'World Bank Projects API')
+            + (p.url ? `<p><a href="${esc(p.url)}" target="_blank" rel="noopener">World Bank project page ↗</a></p>` : ''));
+        });
+    }
+    for (const a of EXT.pacific?.aiffp || []) {
+      add('external', 'Pacific projects', a.title,
+        [a.place, a.kind, a.status].filter(Boolean).join(' · '),
+        a.source || 'AIFFP', a.checked ? `checked ${dateLabel(a.checked)}` : 'date not published',
+        `${a.place} ${a.kind} ${a.funder || ''}`,
+        () => openSignal(
+          { title: a.title, category: a.kind, publisher: a.funder, source: a.source,
+            published: a.checked, url: a.url,
+            detail: [a.place, a.status].filter(Boolean).join(' · ') },
+          'Australia in the Pacific, AIFFP', 'external', '#ext-aiffp'));
+    }
+    for (const cable of EXT.pacific?.cables || []) {
+      const landingNames = (cable.landings || []).map((x) => x.name);
+      add('external', 'Pacific cables', cable.name,
+        landingNames.length ? `landings: ${landingNames.join(' · ')}` : 'landing points not published in feed',
+        'TeleGeography Submarine Cable Map',
+        cable.rfs ? `ready for service ${dateLabel(cable.rfs)}` : 'ready for service not published',
+        `${landingNames.join(' ')} ${(cable.landings || []).map((x) => x.country || '').join(' ')} ${cable.owners || ''} ${cable.length || ''}`,
+        () => {
+          switchTab('external'); focusPanel('#pac-map-wrap'); showCable(cable);
+          const first = (cable.landings || []).find((x) => x.lat != null && x.lon != null);
+          if (pacMap && first) setTimeout(() => pacMap.flyTo([first.lat, first.lon], 4), 80);
+        });
+    }
+    const disasterEntries = [...(EXT.disasters || []), ...(EXT.pacific?.disasters || [])]
+      .map((d) => ({
+        item: { title: d.title, category: `GDACS ${d.alert || ''} alert`.trim(),
+          publisher: 'GDACS', source: 'GDACS (UN / European Commission)',
+          published: d.published, url: d.url, detail: d.summary || d.country || '' },
+        panel: '#ext-pac-disasters', extra: d.country || '',
+      }));
+    addSignals('external', 'Disaster alerts', disasterEntries, 'Disaster alert');
+
+    const fi = EXT.interference || {};
+    addSignals('external', 'Interference signals', [
+      ...(fi.signals || []).map((item) => ({ item, panel: '#fi-signals', prepare: () => {
+        resetCategory('data-fi-cat', 'all', (v) => { fiCat = v; });
+        $('#fi-search').value = item.title; renderRadars();
+      } })),
+      ...(fi.stateMedia?.mentions || []).map((item) => ({ item, panel: '#fi-state-items' })),
+      ...(fi.election?.integrity || []).map((item) => ({ item, panel: '#fi-aec' })),
+      ...(fi.cib?.items || []).map((item) => ({ item, panel: '#fi-cib' })),
+    ], 'Interference signal');
+    const rt = EXT.research || {};
+    addSignals('external', 'Research signals', [
+      ...(rt.signals || []).map((item) => ({ item, panel: '#rt-signals', prepare: () => {
+        resetCategory('data-rt-cat', 'all', (v) => { rtCat = v; });
+        $('#rt-search').value = item.title; renderRadars();
+      } })),
+      ...(rt.aspi?.items || []).map((item) => ({ item, panel: '#rt-aspi' })),
+    ], 'Research signal');
+  }
+
+  if (CY) {
+    addSignals('cyber', 'Cyber advisories', (CY.advisories || []).map((item) => ({
+      item, panel: '#cy-advisories',
+      extra: `${item.kind || ''} ${(item.sectors || []).join(' ')}`,
+      prepare: () => {
+        resetCategory('data-cy-adv', 'all', (v) => { cyAdv = v; });
+        $('#cy-adv-search').value = item.title; renderCyAdvisories();
+      },
+    })), 'Cyber advisory');
+    for (const i of CY.kev || []) {
+      add('cyber', 'Exploited vulnerabilities', `${i.vendor} ${i.product}`,
+        [i.cve, i.title, i.urgency, i.overdue ? 'past CISA due date' : '', i.ransomware ? 'known ransomware use' : '']
+          .filter(Boolean).join(' · '),
+        i.source || 'CISA Known Exploited Vulnerabilities',
+        `added ${dateLabel(i.added)}`, `${i.cve} ${i.title} ${i.summary || ''} ${i.action || ''}`,
+        () => {
+          switchTab('cyber');
+          resetCategory('data-cy-kev', 'all', (v) => { cyKev = v; });
+          $('#cy-kev-search').value = i.cve; renderCyKev();
+          focusPanel('#cy-kev');
+          dossier(`<h3>${esc(i.vendor)} ${esc(i.product)}</h3><div class="muted">Known-exploited vulnerability · ${esc(i.urgency)}</div>`
+            + kv('CVE', i.cve) + kv('Vulnerability', i.title)
+            + kv('Added to CISA catalogue', dateLabel(i.added))
+            + kv('CISA due date', `${dateLabel(i.due)}${i.overdue ? ', past due' : ''}`)
+            + kv('Known ransomware use', i.ransomware ? 'yes' : 'not stated')
+            + (i.epss != null ? kv('EPSS, next 30 days', `${(i.epss * 100).toFixed(1)}%`) : '')
+            + kv('Source', i.source || 'CISA Known Exploited Vulnerabilities')
+            + (i.summary ? `<p class="small">${esc(i.summary)}</p>` : '')
+            + (i.action ? `<p class="small muted">${esc(i.action)}</p>` : '')
+            + (i.url ? `<p><a href="${esc(i.url)}" target="_blank" rel="noopener">CVE record ↗</a></p>` : ''));
+        });
+    }
+    for (const i of CY.ransomware || []) {
+      add('cyber', 'Ransomware claims', i.title,
+        `claimed by ${i.group} · ${i.sector} · claim, not confirmed`,
+        i.source, dateLabel(i.published), `${i.group} ${i.sector}`,
+        () => {
+          switchTab('cyber');
+          $('#cy-ransom-search').value = i.title; renderCyRansomware();
+          focusPanel('#cy-ransomware');
+          dossier(`<h3>${esc(i.title)}</h3><div class="muted">Claimed Australian ransomware victim</div>`
+            + kv('Claiming group', i.group) + kv('Sector', i.sector)
+            + kv('Listed', dateLabel(i.published)) + kv('Source', i.source)
+            + `<p class="small muted">${esc(i.note || 'Leak site claim. Not a confirmed breach. No leaked data is shown or linked.')}</p>`);
+        });
+    }
+    addSignals('cyber', 'Breach headlines', (CY.breaches || []).map((item) => ({
+      item, panel: '#cy-breaches', extra: (item.sectors || []).join(' '),
+      prepare: () => {
+        resetCategory('data-cy-breach', 'all', (v) => { cyBreach = v; });
+        renderCyBreaches();
+      },
+    })), 'Breach headline');
+    for (const e of CY.internet?.events || []) {
+      add('cyber', 'Internet health', e.network,
+        `${e.datasource} outage event · duration ${e.durationHours}h · IODA score ${fmt(e.score)}${e.ongoing ? ' · still open in window' : ''}`,
+        e.source || 'IODA, Georgia Tech', dateLabel(e.start), `${e.datasource} outage`,
+        () => {
+          switchTab('cyber'); focusPanel('#cy-ioda');
+          dossier(`<h3>${esc(e.network)}</h3><div class="muted">Australian network outage event</div>`
+            + kv('Datasource', e.datasource) + kv('Started', dateLabel(e.start))
+            + kv('Duration', `${e.durationHours}h`) + kv('IODA score', fmt(e.score))
+            + kv('Still open in window', e.ongoing ? 'yes' : 'no')
+            + kv('Source', e.source || 'IODA, Georgia Tech')
+            + '<p class="small muted">A long event on a small network is not a national outage. Read the network name and datasource before drawing conclusions.</p>');
+        });
+    }
+    addSignals('cyber', 'Internet health', (CY.internet?.news || []).map((item) => ({
+      item, panel: '#cy-internet-news',
+      prepare: () => {
+        resetCategory('data-cy-inet', 'all', (v) => { cyInet = v; });
+        renderCyInternet();
+      },
+    })), 'Internet health reporting');
+  }
+
+  if (MO) {
+    addSignals('more', 'Scam signals', [
+      ...(MO.scam?.signals || []).map((item) => ({ item, panel: '#mo-scam-signals', prepare: () => {
+        resetCategory('data-mo-scam', 'all', (v) => { moScam = v; });
+        $('#mo-scam-search').value = item.title; renderMoScam();
+      } })),
+      ...(MO.scam?.official || []).map((item) => ({ item, panel: '#mo-official' })),
+      ...(MO.scam?.austrac || []).map((item) => ({ item, panel: '#mo-austrac' })),
+    ], 'Scam signal');
+    for (const p of MO.space?.passes || []) {
+      add('more', 'Satellites', p.name,
+        `pass peaks over ${p.city} · max elevation ${p.maxElevation} deg · NORAD ${p.norad} · ${p.group}`,
+        p.source || 'CelesTrak GP data', dateLabel(p.peakAt),
+        `${p.city} ${p.norad} ${p.group} satellite pass`,
+        () => {
+          switchTab('more'); focusPanel('#mo-passes');
+          dossier(`<h3>${esc(p.name)}</h3><div class="muted">Satellite pass · ${esc(p.group)}</div>`
+            + kv('Peaks over', p.city) + kv('Peak time', dateLabel(p.peakAt))
+            + kv('Max elevation', `${p.maxElevation} deg`) + kv('Altitude', `${fmt(p.altKm)} km`)
+            + kv('NORAD', p.norad) + kv('Source', p.source || 'CelesTrak GP data')
+            + `<p class="small muted">${esc(p.note || 'Approximate timing from public mean orbital elements.')}</p>`);
+        });
+    }
+    for (const o of MO.space?.overhead || []) {
+      add('more', 'Satellites', o.name,
+        `overhead now · sub-point ${o.lat}, ${o.lon} · altitude ${fmt(o.altKm)} km · NORAD ${o.norad} · ${o.group}`,
+        MO.space.mode || 'Satellite snapshot', `snapshot ${dateLabel(MO.generatedAt)}`,
+        `${o.norad} ${o.group} overhead satellite`,
+        () => {
+          switchTab('more'); focusPanel('#mo-overhead');
+          dossier(`<h3>${esc(o.name)}</h3><div class="muted">Satellite overhead now · ${esc(o.group)}</div>`
+            + kv('Sub-satellite point', `${o.lat}, ${o.lon}`)
+            + kv('Altitude', `${fmt(o.altKm)} km`) + kv('NORAD', o.norad)
+            + kv('Snapshot', dateLabel(MO.generatedAt))
+            + kv('Source', MO.space.mode || 'Satellite snapshot'));
+        });
+    }
+    for (const l of MO.space?.launches || []) {
+      add('more', 'Launches', l.name,
+        [l.vehicle, l.provider, l.pad, l.location, l.country, l.australia ? 'Australian launch site' : '']
+          .filter(Boolean).join(' · '),
+        l.source || 'RocketLaunch.Live',
+        l.net ? `NET ${dateLabel(l.net)}` : (l.dateText || 'date not published'),
+        `${l.vehicle || ''} ${l.provider || ''} ${l.location || ''} ${l.country || ''}`,
+        () => {
+          switchTab('more'); focusPanel('#mo-launches');
+          dossier(`<h3>${esc(l.name)}</h3><div class="muted">Upcoming launch</div>`
+            + kv('Vehicle', l.vehicle || 'not published') + kv('Provider', l.provider || 'not published')
+            + kv('Pad', [l.pad, l.location, l.country].filter(Boolean).join(', ') || 'not published')
+            + kv('NET, no earlier than', l.net ? dateLabel(l.net) : (l.dateText || 'date not published'))
+            + kv('Source', l.source || 'RocketLaunch.Live')
+            + `<p class="small muted">${esc(l.note || 'Scheduled launch window as published, dates slip often.')}</p>`);
+        });
+    }
+    addSignals('more', 'Biosecurity signals', [
+      ...(MO.bio?.signals || []).map((item) => ({ item, panel: '#mo-bio-signals', prepare: () => {
+        resetCategory('data-mo-bio', 'all', (v) => { moBio = v; });
+        $('#mo-bio-search').value = item.title; renderMoBio();
+      } })),
+      ...(MO.bio?.official || []).map((item) => ({ item, panel: '#mo-bio-official' })),
+    ], 'Biosecurity signal');
+    for (const r of MO.bio?.ports || []) {
+      add('more', 'Ports and chokepoints', r.name,
+        `Australian port · ${r.portcalls} port calls a day (${pctText(r.portcallsChangePct)})`,
+        'IMF PortWatch', MO.bio.portsLatest ? `data to ${dateLabel(MO.bio.portsLatest)}` : 'date not published',
+        'port calls container import export',
+        () => {
+          switchTab('more'); focusPanel('#mo-ports');
+          dossier(`<h3>${esc(r.name)}</h3><div class="muted">Australian port activity</div>`
+            + kv('Port calls', `${r.portcalls} a day, ${pctText(r.portcallsChangePct)}`)
+            + kv('Container calls', `${r.portcalls_container} a day, ${pctText(r.portcalls_containerChangePct)}`)
+            + kv('Import volume', `${fmt(Math.round(r.import))}, ${pctText(r.importChangePct)}`)
+            + kv('Export volume', `${fmt(Math.round(r.export))}, ${pctText(r.exportChangePct)}`)
+            + kv('Data to', dateLabel(MO.bio.portsLatest)) + kv('Source', 'IMF PortWatch')
+            + '<p class="small muted">Daily AIS aggregates, last 7 days against the prior 28 day average. Volume is shown in the units PortWatch publishes.</p>');
+        });
+    }
+    for (const r of MO.bio?.chokepoints || []) {
+      add('more', 'Ports and chokepoints', r.name,
+        `maritime chokepoint · ${r.n_total} transits a day (${pctText(r.n_totalChangePct)})`,
+        'IMF PortWatch', MO.bio.chokepointsLatest ? `data to ${dateLabel(MO.bio.chokepointsLatest)}` : 'date not published',
+        'chokepoint transits tanker container strait canal',
+        () => {
+          switchTab('more'); focusPanel('#mo-chokepoints');
+          dossier(`<h3>${esc(r.name)}</h3><div class="muted">Maritime chokepoint</div>`
+            + kv('Transits', `${r.n_total} a day, ${pctText(r.n_totalChangePct)}`)
+            + kv('Tankers', `${r.n_tanker} a day, ${pctText(r.n_tankerChangePct)}`)
+            + kv('Container ships', `${r.n_container} a day, ${pctText(r.n_containerChangePct)}`)
+            + kv('Data to', dateLabel(MO.bio.chokepointsLatest)) + kv('Source', 'IMF PortWatch'));
+        });
+    }
+  }
+  return out;
+}
+
+function snapshotStatusText() {
+  const parts = [];
+  for (const key of ['overview', 'external', 'cyber', 'more']) {
+    const state = snapshotState[key];
+    if (state === 'loading') parts.push(`${SNAPSHOT_LABEL[key]} loading`);
+    else if (state === 'error') parts.push(`${SNAPSHOT_LABEL[key]} unavailable`);
+    else if (state === 'idle') parts.push(`${SNAPSHOT_LABEL[key]} not loaded yet`);
+  }
+  return parts;
+}
+function ensureSnapshots() {
+  if (snapshotState.external === 'idle') loadExternal();
+  if (snapshotState.cyber === 'idle') loadCyber();
+  if (snapshotState.more === 'idle') loadMore();
+}
+function closeCommandSearch() {
+  commandOpen = false;
+  $('#command-results').hidden = true;
+  $('#search').setAttribute('aria-expanded', 'false');
+  $('#search').removeAttribute('aria-activedescendant');
+}
+function refreshCommandSearch() {
+  if (commandOpen) renderCommandSearch();
+}
+function renderCommandSearch() {
+  const input = $('#search');
+  const box = $('#command-results');
+  const raw = input.value || '';
+  const query = normText(raw);
+  const tokens = query ? query.split(' ') : [];
+  const index = buildCommandIndex();
+  const pending = snapshotStatusText();
+  const hasError = Object.values(snapshotState).includes('error');
+  const statusBits = pending.length
+    ? pending.join(' · ')
+    : 'All four snapshots loaded';
+  let html = '';
+
+  if (tokens.length === 0 || (tokens.length === 1 && tokens[0].length < 2)) {
+    commandVisible = [];
+    const counts = {};
+    for (const r of index) counts[r.tab] = (counts[r.tab] || 0) + 1;
+    html = `<div class="command-status"><span><b>Search everything</b> across incidents, warnings, countries, cables, cyber, scams, satellites and biosecurity. Arrow keys move, Enter opens, Esc closes.</span>`
+      + `<span class="spacer"></span><span>${esc(statusBits)}</span>`
+      + (hasError ? '<button type="button" data-command-retry>Retry unavailable</button>' : '')
+      + '</div><div class="command-coverage">'
+      + ['overview', 'external', 'cyber', 'more'].map((key) => {
+        const state = snapshotState[key];
+        const stateText = state === 'loaded' ? 'loaded'
+          : state === 'loading' ? 'loading, results will update'
+          : state === 'error' ? 'unavailable, not searched'
+          : 'not loaded yet';
+        return `<div class="row"><b>${SNAPSHOT_LABEL[key]}</b><span>${fmt(counts[key] || 0)} indexed items · ${stateText}</span></div>`;
+      }).join('')
+      + '<p class="muted small">Search runs in your browser over the snapshots already fetched for each tab. Nothing is searched on a server, and a tab that has not loaded is never shown as empty.</p></div>';
+  } else {
+    const matched = [];
+    for (const r of index) {
+      if (!tokens.every((t) => r.hay.includes(t))) continue;
+      let score = 0;
+      if (r.titleNorm === query) score += 100;
+      else if (r.titleNorm.startsWith(query)) score += 60;
+      else if (r.titleNorm.includes(query)) score += 40;
+      for (const t of tokens) {
+        if (r.titleNorm.includes(t)) score += 12;
+        else if (r.hay.includes(t)) score += 4;
+      }
+      matched.push({ ...r, score });
+    }
+    const byGroup = new Map();
+    for (const r of matched) {
+      if (!byGroup.has(r.group)) byGroup.set(r.group, []);
+      byGroup.get(r.group).push(r);
+    }
+    const visibleCount = [...byGroup.values()].reduce((a, rows) => a + Math.min(6, rows.length), 0);
+    if (commandActive >= visibleCount) commandActive = Math.max(0, visibleCount - 1);
+    commandVisible = [];
+    let groupsHtml = '';
+    for (const group of COMMAND_GROUP_ORDER) {
+      const rows = byGroup.get(group);
+      if (!rows || !rows.length) continue;
+      rows.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+      const shown = rows.slice(0, 6);
+      groupsHtml += `<div class="command-group-head"><span>${esc(group)}</span>`
+        + `<span class="n">${rows.length} match${rows.length === 1 ? '' : 'es'}${rows.length > shown.length ? `, showing ${shown.length}` : ''}</span></div>`
+        + shown.map((r) => {
+          const idx = commandVisible.length;
+          commandVisible.push(r);
+          return `<button type="button" class="command-result${idx === commandActive ? ' active' : ''}"`
+            + ` id="command-result-${idx}" role="option" aria-selected="${idx === commandActive}" data-command-result="${idx}">`
+            + `<div class="t">${esc(r.title)}</div>`
+            + `<div class="meta">${r.detail ? `${esc(r.detail)}<br>` : ''}`
+            + `<span class="src-date">${esc(r.source)} · ${esc(r.date)}</span></div></button>`;
+        }).join('');
+    }
+    html = `<div class="command-status"><span><b>${fmt(matched.length)} result${matched.length === 1 ? '' : 's'}</b>`
+      + ` in ${fmt(byGroup.size)} group${byGroup.size === 1 ? '' : 's'} · ${fmt(index.length)} indexed items searched</span>`
+      + `<span class="spacer"></span><span>${esc(statusBits)}</span>`
+      + (hasError ? '<button type="button" data-command-retry>Retry unavailable</button>' : '')
+      + '</div>'
+      + (matched.length ? groupsHtml
+        : `<div class="command-empty">No matches for “${esc(raw.trim())}” in the loaded snapshots.`
+          + (pending.length ? ` Still to come: ${esc(pending.join(' · '))}.` : '')
+          + ' Try a place, country, cable, vendor, CVE, organisation or satellite name.</div>');
+  }
+
+  box.innerHTML = html;
+  box.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
+  if (commandVisible.length) input.setAttribute('aria-activedescendant', `command-result-${commandActive}`);
+  else input.removeAttribute('aria-activedescendant');
+  box.querySelectorAll('[data-command-result]').forEach((el) => {
+    const idx = Number(el.dataset.commandResult);
+    el.addEventListener('click', () => openCommandResult(idx));
+    el.addEventListener('mouseenter', () => setCommandActive(idx, false));
+  });
+  box.querySelectorAll('[data-command-retry]').forEach((el) =>
+    el.addEventListener('click', () => {
+      for (const key of Object.keys(snapshotState)) {
+        if (snapshotState[key] === 'error') snapshotState[key] = 'idle';
+      }
+      if (snapshotState.overview === 'idle') load();
+      ensureSnapshots();
+      renderCommandSearch();
+      input.focus();
+    }));
+}
+function setCommandActive(idx, scroll) {
+  if (!commandVisible.length) return;
+  commandActive = Math.max(0, Math.min(idx, commandVisible.length - 1));
+  document.querySelectorAll('[data-command-result]').forEach((el) => {
+    const on = Number(el.dataset.commandResult) === commandActive;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-selected', String(on));
+    if (on && scroll && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  });
+  $('#search').setAttribute('aria-activedescendant', `command-result-${commandActive}`);
+}
+function openCommandResult(idx) {
+  const r = commandVisible[idx];
+  if (!r) return;
+  closeCommandSearch();
+  $('#search').blur();
+  r.action();
+}
+function openCommandSearch() {
+  commandOpen = true;
+  ensureSnapshots();
+  renderCommandSearch();
+}
+
 /* ---------- boot ---------- */
 async function load() {
+  if (snapshotState.overview !== 'loaded') snapshotState.overview = 'loading';
   try {
     const res = await fetch('/api/data');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     DATA = await res.json();
+    snapshotState.overview = 'loaded';
   } catch (err) {
+    snapshotState.overview = 'error';
     $('#ticker').innerHTML = `<span>Live data endpoint unavailable (${esc(err.message)}). Panels will populate when /api/data responds.</span>`;
     DATA = { generatedAt: new Date().toISOString(), incidents: [], warnings: [], extents: [], quakes: [], hotspots: { total24h: 0, points: [] }, weather: [], news: [], health: [] };
   }
@@ -992,17 +1599,21 @@ async function load() {
   renderWarnings(); renderFeed(); renderChart(sig); renderHealth(); renderCascade();
   renderLogistics(); renderSar(); renderNarrative(); drawLayers();
   $('#updated').textContent = `Snapshot ${new Date(DATA.generatedAt).toLocaleString('en-AU')} · refreshes every 30 min.`;
+  refreshCommandSearch();
 }
 
-document.querySelectorAll('[data-top-tab]').forEach((b) => b.addEventListener('click', () => {
-  document.querySelectorAll('[data-top-tab]').forEach((x) => x.classList.toggle('active', x === b));
-  for (const name of ['overview', 'external', 'cyber', 'more'])
-    document.querySelector(`#tab-${name}`).hidden = name !== b.dataset.topTab;
-  if (b.dataset.topTab === 'overview' && map) setTimeout(() => { map.invalidateSize(); if (DATA) renderChart(stateSignals()); }, 50);
-  if (b.dataset.topTab === 'external') loadExternal();
-  if (b.dataset.topTab === 'cyber') loadCyber();
-  if (b.dataset.topTab === 'more') loadMore();
-}));
+function switchTab(name) {
+  document.querySelectorAll('[data-top-tab]').forEach((x) =>
+    x.classList.toggle('active', x.dataset.topTab === name));
+  for (const n of ['overview', 'external', 'cyber', 'more'])
+    document.querySelector(`#tab-${n}`).hidden = n !== name;
+  if (name === 'overview' && map) setTimeout(() => { map.invalidateSize(); if (DATA) renderChart(stateSignals()); }, 50);
+  if (name === 'external') loadExternal();
+  if (name === 'cyber') loadCyber();
+  if (name === 'more') loadMore();
+}
+document.querySelectorAll('[data-top-tab]').forEach((b) =>
+  b.addEventListener('click', () => switchTab(b.dataset.topTab)));
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
   view = b.dataset.view;
   document.querySelectorAll('[data-view]').forEach((x) => x.classList.toggle('active', x === b));
@@ -1013,11 +1624,43 @@ document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click
   document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('active', x === b));
   renderFeed();
 }));
+$('#search').addEventListener('focus', openCommandSearch);
 $('#search').addEventListener('input', () => {
+  commandActive = 0;
+  if (!commandOpen) { commandOpen = true; ensureSnapshots(); }
   renderFeed();
-  const q = $('#search').value.toLowerCase();
-  const hit = ENTITIES.find((e) => e.name.toLowerCase() === q);
-  if (hit) { showEntity(hit); if (view !== 'graph') map.flyTo([hit.lat, hit.lon], 7); }
+  renderCommandSearch();
+});
+$('#search').addEventListener('keydown', (ev) => {
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    ev.preventDefault();
+    if (!commandOpen) { openCommandSearch(); return; }
+    setCommandActive(commandActive + (ev.key === 'ArrowDown' ? 1 : -1), true);
+  } else if (ev.key === 'Enter') {
+    if (commandOpen && commandVisible.length) {
+      ev.preventDefault();
+      openCommandResult(commandActive);
+    }
+  } else if (ev.key === 'Escape') {
+    if (commandOpen) { ev.preventDefault(); closeCommandSearch(); }
+    else if ($('#search').value) {
+      $('#search').value = ''; commandActive = 0; renderFeed();
+    }
+  }
+});
+document.addEventListener('click', (ev) => {
+  if (commandOpen && !ev.target.closest('#command')) closeCommandSearch();
+});
+document.addEventListener('keydown', (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+    ev.preventDefault();
+    const input = $('#search');
+    input.focus(); input.select();
+    openCommandSearch();
+  } else if (ev.key === 'Escape' && !$('#dossier').hidden
+    && document.activeElement !== $('#search')) {
+    $('#dossier').hidden = true;
+  }
 });
 $('#reset-view').addEventListener('click', () => { if (map) map.setView([-27.5, 134], 4); });
 $('#dossier-close').addEventListener('click', () => { $('#dossier').hidden = true; });

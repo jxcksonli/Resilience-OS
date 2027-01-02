@@ -22,6 +22,17 @@
 </header>
 <div id="ticker" aria-label="Live ticker"><span>Loading live feeds…</span></div>
 
+<section id="command" aria-label="Command search across all tabs">
+  <div class="command-row">
+    <label class="command-label" for="search">Search everything</label>
+    <input id="search" type="search" autocomplete="off" spellcheck="false"
+      placeholder="Place, incident, country, cable, CVE, scam, satellite…"
+      role="combobox" aria-expanded="false" aria-controls="command-results" aria-autocomplete="list">
+    <kbd class="command-kbd" title="Keyboard shortcut">Ctrl K</kbd>
+  </div>
+  <div id="command-results" role="listbox" aria-label="Search results" hidden></div>
+</section>
+
 <nav id="top-tabs" aria-label="Sections">
   <button data-top-tab="overview" class="active">Overview</button>
   <button data-top-tab="external">External</button>
@@ -62,7 +73,7 @@
     <div class="panel-head"><h2>Live feed</h2>
       <div class="tabs"><button data-tab="incidents" class="active">Incidents</button><button data-tab="fires">Fires</button><button data-tab="warnings">Warnings</button><button data-tab="extents">Extents</button><button data-tab="news">News</button></div>
     </div>
-    <input id="search" type="search" placeholder="Command search, place, incident, port, hospital…">
+    <p class="muted small feed-search-note">The command search above filters this feed and searches every tab.</p>
     <div id="feed"></div>
   </section>
 
